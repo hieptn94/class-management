@@ -1,14 +1,23 @@
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
+import { existsSync } from 'fs'
+import { initDatabase } from './db'
+import { registerAuthIpcHandlers } from './ipc/auth'
 
 function createWindow(): void {
+  const preloadPath = existsSync(join(__dirname, '../preload/index.mjs'))
+    ? join(__dirname, '../preload/index.mjs')
+    : join(__dirname, '../preload/index.js')
+
   const mainWindow = new BrowserWindow({
     width: 1024,
     height: 720,
+    minWidth: 800,
+    minHeight: 600,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: preloadPath,
       sandbox: false
     }
   })
@@ -22,8 +31,6 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
   if (process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
@@ -32,6 +39,12 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // Initialize SQLite database and run Drizzle migrations
+  initDatabase()
+
+  // Register Auth IPC handlers
+  registerAuthIpcHandlers()
+
   createWindow()
 
   app.on('activate', function () {
