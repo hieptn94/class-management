@@ -8,11 +8,17 @@ import {
   createHashHistory
 } from '@tanstack/react-router'
 import { useAuth } from './context/AuthContext'
+import { AppLayout } from './layouts/AppLayout'
 import { SignInPage } from './pages/auth/SignInPage'
 import { RegisterRootPage } from './pages/auth/RegisterRootPage'
 import { RecoveryCodePage } from './pages/auth/RecoveryCodePage'
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage'
-import { DashboardPage } from './pages/DashboardPage'
+import { ClassesPage } from './pages/ClassesPage'
+import { StudentsPage } from './pages/StudentsPage'
+import { CalendarPage } from './pages/CalendarPage'
+import { AnalyticsPage } from './pages/AnalyticsPage'
+import { AttendancePage } from './pages/AttendancePage'
+import { GradesPage } from './pages/GradesPage'
 
 function RootComponent(): React.JSX.Element {
   const { isLoading } = useAuth()
@@ -28,22 +34,16 @@ function RootComponent(): React.JSX.Element {
   return <Outlet />
 }
 
-function IndexComponent(): React.JSX.Element {
-  const { user, hasRootAccount } = useAuth()
+function AuthenticatedWrapper(): React.JSX.Element {
+  const { user, hasRootAccount, isLoading } = useAuth()
 
-  if (user) {
-    return <Navigate to="/dashboard" />
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-default-500 text-sm animate-pulse">Đang tải ứng dụng...</p>
+      </div>
+    )
   }
-
-  if (hasRootAccount === false) {
-    return <Navigate to="/auth/register" />
-  }
-
-  return <Navigate to="/auth/sign-in" />
-}
-
-function ProtectedDashboard(): React.JSX.Element {
-  const { user, hasRootAccount } = useAuth()
 
   if (!user) {
     if (hasRootAccount === false) {
@@ -52,56 +52,107 @@ function ProtectedDashboard(): React.JSX.Element {
     return <Navigate to="/auth/sign-in" />
   }
 
-  return <DashboardPage />
+  return <AppLayout />
 }
 
 const rootRoute = createRootRoute({
   component: RootComponent
 })
 
-const indexRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/',
-  component: IndexComponent
-})
-
-const registerRoute = createRoute({
+const authRegisterRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/auth/register',
   component: RegisterRootPage
 })
 
-const recoveryCodeRoute = createRoute({
+const authRecoveryCodeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/auth/recovery-code',
   component: RecoveryCodePage
 })
 
-const signInRoute = createRoute({
+const authSignInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/auth/sign-in',
   component: SignInPage
 })
 
-const resetPasswordRoute = createRoute({
+const authResetPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/auth/reset-password',
   component: ResetPasswordPage
 })
 
-const dashboardRoute = createRoute({
+// Authenticated layout route
+const authenticatedRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: 'authenticated',
+  component: AuthenticatedWrapper
+})
+
+const indexRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/',
+  component: () => <Navigate to="/calendar" />
+})
+
+const dashboardRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
   path: '/dashboard',
-  component: ProtectedDashboard
+  component: () => <Navigate to="/calendar" />
+})
+
+const classesRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/classes',
+  component: ClassesPage
+})
+
+const studentsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/students',
+  component: StudentsPage
+})
+
+const calendarRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/calendar',
+  component: CalendarPage
+})
+
+const analyticsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/analytics',
+  component: AnalyticsPage
+})
+
+const attendanceRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/attendance',
+  component: AttendancePage
+})
+
+const gradesRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/grades',
+  component: GradesPage
 })
 
 const routeTree = rootRoute.addChildren([
-  indexRoute,
-  registerRoute,
-  recoveryCodeRoute,
-  signInRoute,
-  resetPasswordRoute,
-  dashboardRoute
+  authRegisterRoute,
+  authRecoveryCodeRoute,
+  authSignInRoute,
+  authResetPasswordRoute,
+  authenticatedRoute.addChildren([
+    indexRoute,
+    dashboardRoute,
+    classesRoute,
+    studentsRoute,
+    calendarRoute,
+    analyticsRoute,
+    attendanceRoute,
+    gradesRoute
+  ])
 ])
 
 const hashHistory = createHashHistory()
