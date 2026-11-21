@@ -255,7 +255,7 @@ export const SubjectsPage: React.FC = () => {
               <div>
                 <h3 className="font-bold text-base text-foreground">Tạo Môn Học Mới</h3>
                 <p className="text-xs text-default-500">
-                  Nhập mã môn và tên môn học chuẩn để đưa vào khung chương trình hoặc thiết kế danh mục bài học.
+                  Nhập mã môn và tên môn học chuẩn để đưa vào đối tượng đào tạo hoặc thiết kế danh mục bài học.
                 </p>
               </div>
 

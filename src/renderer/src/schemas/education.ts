@@ -21,13 +21,13 @@ export const subjectSchema = z.object({
 export const curriculumSchema = z.object({
   code: z
     .string()
-    .min(1, 'Vui lòng nhập mã khung chương trình')
-    .min(2, 'Mã chương trình phải có ít nhất 2 ký tự')
+    .min(1, 'Vui lòng nhập mã đối tượng đào tạo')
+    .min(2, 'Mã phải có ít nhất 2 ký tự')
     .transform((val) => val.toUpperCase()),
   name: z
     .string()
-    .min(1, 'Vui lòng nhập tên khung chương trình')
-    .min(2, 'Tên chương trình phải có ít nhất 2 ký tự'),
+    .min(1, 'Vui lòng nhập tên đối tượng đào tạo')
+    .min(2, 'Tên phải có ít nhất 2 ký tự'),
   description: z.string().optional(),
   stagesCount: z.number().min(1, 'Số giai đoạn tối thiểu là 1').default(2)
 })

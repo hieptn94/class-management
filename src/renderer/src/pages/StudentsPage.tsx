@@ -430,7 +430,7 @@ export const StudentsPage: React.FC = () => {
                 Chưa có học viên ghi danh vào kỳ này
               </h3>
               <p className="text-xs text-default-500 max-w-sm">
-                Bạn có thể ghi danh học viên hiện có hoặc thêm học viên mới và chọn khung đào tạo tương ứng.
+                Bạn có thể ghi danh học viên hiện có hoặc thêm học viên mới và chọn đối tượng đào tạo tương ứng.
               </p>
               {students.length > 0 && (
                 <Button
@@ -457,7 +457,7 @@ export const StudentsPage: React.FC = () => {
                     <th className="px-6 py-3.5 w-16">STT</th>
                     <th className="px-6 py-3.5">Họ và tên</th>
                     <th className="px-6 py-3.5">Kỳ học</th>
-                    <th className="px-6 py-3.5">Khung chương trình</th>
+                    <th className="px-6 py-3.5">Đối tượng đào tạo</th>
                     <th className="px-6 py-3.5">Ngày ghi danh</th>
                     <th className="px-6 py-3.5 w-36 text-right">Trạng thái</th>
                   </tr>
@@ -581,7 +581,7 @@ export const StudentsPage: React.FC = () => {
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-default-200">
             <h3 className="text-lg font-bold text-foreground">Ghi Danh Học Viên Vào Kỳ Học</h3>
             <p className="text-xs text-default-500 mb-4">
-              Gán học viên vào kỳ học cụ thể cùng khung chương trình đào tạo nếu có.
+              Gán học viên vào kỳ học cụ thể cùng đối tượng đào tạo nếu có.
             </p>
 
             <form onSubmit={handleEnrollSubmit} className="flex flex-col gap-4">
@@ -619,13 +619,13 @@ export const StudentsPage: React.FC = () => {
 
               {/* Curriculum Select (Optional) */}
               <div className="flex flex-col gap-1.5">
-                <Label>Khung chương trình đào tạo (tuỳ chọn)</Label>
+                <Label>Đối tượng đào tạo (tuỳ chọn)</Label>
                 <select
                   className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
                   value={enrollCurriculumId}
                   onChange={(e) => setEnrollCurriculumId(e.target.value)}
                 >
-                  <option value="">-- Không theo khung (Học môn độc lập) --</option>
+                  <option value="">-- Không theo đối tượng đào tạo (Học môn độc lập) --</option>
                   {curriculaList.map((curr) => (
                     <option key={curr.id} value={curr.id}>
                       [{curr.code}] {curr.name} ({curr.stagesCount} giai đoạn)

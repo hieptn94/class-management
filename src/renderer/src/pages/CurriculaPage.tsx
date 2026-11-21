@@ -91,7 +91,7 @@ export const CurriculaPage: React.FC = () => {
       if (res.success && res.curriculum) {
         setStatusMessage({
           type: 'success',
-          text: `Đã thêm khung chương trình "${value.name}" thành công!`
+          text: `Đã thêm đối tượng đào tạo "${value.name}" thành công!`
         })
         form.reset()
         setShowAddForm(false)
@@ -100,7 +100,7 @@ export const CurriculaPage: React.FC = () => {
       } else {
         setStatusMessage({
           type: 'error',
-          text: res.error || 'Có lỗi xảy ra khi tạo khung chương trình.'
+          text: res.error || 'Có lỗi xảy ra khi tạo đối tượng đào tạo.'
         })
       }
     }
@@ -129,13 +129,13 @@ export const CurriculaPage: React.FC = () => {
     } else {
       setStatusMessage({
         type: 'error',
-        text: res.error || 'Lỗi khi gán môn học vào khung chương trình.'
+        text: res.error || 'Lỗi khi gán môn học vào đối tượng đào tạo.'
       })
     }
   }
 
   const handleRemoveSubject = async (assignedSubjectId: string, subjectName: string): Promise<void> => {
-    if (confirm(`Bạn có chắc muốn bỏ môn "${subjectName}" ra khỏi khung đào tạo này?`)) {
+    if (confirm(`Bạn có chắc muốn bỏ môn "${subjectName}" ra khỏi đối tượng đào tạo này?`)) {
       const res = await window.api.curricula.removeSubject({ id: assignedSubjectId })
       if (res.success) {
         setStatusMessage({ type: 'success', text: `Đã bỏ môn "${subjectName}".` })
@@ -147,10 +147,10 @@ export const CurriculaPage: React.FC = () => {
   }
 
   const handleDeleteCurriculum = async (id: string, name: string): Promise<void> => {
-    if (confirm(`Bạn có chắc muốn xóa khung đào tạo "${name}" không?`)) {
+    if (confirm(`Bạn có chắc muốn xóa đối tượng đào tạo "${name}" không?`)) {
       const res = await window.api.curricula.delete({ id })
       if (res.success) {
-        setStatusMessage({ type: 'success', text: `Đã xóa khung chương trình "${name}".` })
+        setStatusMessage({ type: 'success', text: `Đã xóa đối tượng đào tạo "${name}".` })
         setSelectedCurriculumId(null)
         await loadCurriculaAndSubjects()
       }
@@ -169,7 +169,7 @@ export const CurriculaPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-              Khung chương trình đào tạo
+              Đối tượng đào tạo
             </h1>
           </div>
 
@@ -179,7 +179,7 @@ export const CurriculaPage: React.FC = () => {
               className="rounded-full px-5 font-semibold text-xs h-9 bg-black text-white hover:bg-neutral-800"
               onPress={() => setShowAddForm(!showAddForm)}
             >
-              {showAddForm ? 'Đóng form' : '+ Thêm khung đào tạo'}
+              {showAddForm ? 'Đóng form' : '+ Thêm đối tượng đào tạo'}
             </Button>
           </div>
         </div>
@@ -216,9 +216,9 @@ export const CurriculaPage: React.FC = () => {
               className="flex flex-col gap-4"
             >
               <div>
-                <h3 className="font-bold text-base text-foreground">Tạo Khung Chương Trình Mới</h3>
+                <h3 className="font-bold text-base text-foreground">Tạo Đối Tượng Đào Tạo Mới</h3>
                 <p className="text-xs text-default-500">
-                  Định nghĩa lộ trình đào tạo chuẩn để tái sử dụng và ghi danh học viên.
+                  Định nghĩa đối tượng đào tạo chuẩn để tái sử dụng và ghi danh học viên.
                 </p>
               </div>
 
@@ -238,7 +238,7 @@ export const CurriculaPage: React.FC = () => {
 
                     return (
                       <TextField isRequired fullWidth isInvalid={Boolean(errorMessage)} name={field.name}>
-                        <Label>Mã khung chương trình</Label>
+                        <Label>Mã đối tượng đào tạo</Label>
                         <Input
                           placeholder="VD: FE-DEV, DATA-PRO..."
                           value={field.state.value}
@@ -267,7 +267,7 @@ export const CurriculaPage: React.FC = () => {
 
                       return (
                         <TextField isRequired fullWidth isInvalid={Boolean(errorMessage)} name={field.name}>
-                          <Label>Tên khung chương trình</Label>
+                          <Label>Tên đối tượng đào tạo</Label>
                           <Input
                             placeholder="VD: Lập Trình Frontend Chuyên Nghiệp"
                             value={field.state.value}
@@ -339,7 +339,7 @@ export const CurriculaPage: React.FC = () => {
                       isDisabled={!canSubmit}
                       isPending={isSubmitting}
                     >
-                      Lưu khung chương trình
+                      Lưu đối tượng đào tạo
                     </Button>
                   )}
                 </form.Subscribe>
@@ -360,7 +360,7 @@ export const CurriculaPage: React.FC = () => {
       {/* Main Content Layout: Sidebar of Curricula + Details View */}
       {isLoading ? (
         <div className="p-12 text-center text-default-400 text-sm animate-pulse">
-          Đang tải dữ liệu khung đào tạo...
+          Đang tải dữ liệu đối tượng đào tạo...
         </div>
       ) : curriculaList.length === 0 ? (
         <Card className="rounded-3xl border border-default-200/70 p-16 flex flex-col items-center justify-center text-center gap-3">
@@ -380,9 +380,9 @@ export const CurriculaPage: React.FC = () => {
               />
             </svg>
           </div>
-          <h3 className="font-bold text-base text-foreground">Chưa có khung chương trình nào</h3>
+          <h3 className="font-bold text-base text-foreground">Chưa có đối tượng đào tạo nào</h3>
           <p className="text-xs text-default-500 max-w-sm">
-            Tạo khung đào tạo mới để nhóm các môn học theo từng giai đoạn (Stage 1, Stage 2...).
+            Tạo đối tượng đào tạo mới để nhóm các môn học theo từng giai đoạn (Stage 1, Stage 2...).
           </p>
           <Button
             size="sm"
@@ -390,7 +390,7 @@ export const CurriculaPage: React.FC = () => {
             className="rounded-full mt-2"
             onPress={() => setShowAddForm(true)}
           >
-            + Tạo khung chương trình đầu tiên
+            + Tạo đối tượng đào tạo đầu tiên
           </Button>
         </Card>
       ) : (
@@ -482,7 +482,7 @@ export const CurriculaPage: React.FC = () => {
                         handleDeleteCurriculum(selectedCurriculum.id, selectedCurriculum.name)
                       }
                     >
-                      Xóa khung
+                      Xóa đối tượng
                     </Button>
                   </div>
                 </div>

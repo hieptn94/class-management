@@ -135,7 +135,7 @@ export const AppLayout: React.FC = () => {
     },
     {
       id: 'curricula',
-      label: 'Khung đào tạo',
+      label: 'Đối tượng đào tạo',
       sublabel: 'Curricula',
       to: '/curricula',
       icon: (

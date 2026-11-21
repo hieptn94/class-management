@@ -1443,7 +1443,7 @@ export const CalendarPage: React.FC = () => {
               {/* Step 3: Curriculum Info Banner */}
               {selectedCurriculumItem && (
                 <div className="flex items-center gap-2 p-2.5 rounded-xl bg-neutral-100/70 border border-neutral-200/60 text-xs">
-                  <span className="font-bold text-neutral-500">Khung đào tạo:</span>
+                  <span className="font-bold text-neutral-500">Đối tượng đào tạo:</span>
                   <span className="font-semibold text-neutral-900">
                     {selectedCurriculumItem.name} ({selectedCurriculumItem.code})
                   </span>

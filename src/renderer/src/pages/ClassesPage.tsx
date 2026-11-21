@@ -468,7 +468,7 @@ export const ClassesPage: React.FC = () => {
                       ) : item.subjectName ? (
                         <span className="text-default-700">{item.subjectName}</span>
                       ) : (
-                        <span className="text-default-400 italic">Không theo khung</span>
+                        <span className="text-default-400 italic">Không theo đối tượng đào tạo</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-default-600 font-medium">{item.semesterName}</td>
@@ -520,7 +520,7 @@ export const ClassesPage: React.FC = () => {
           <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl border border-default-200">
             <h3 className="text-lg font-bold text-foreground">Tạo Lớp Học Mới</h3>
             <p className="text-xs text-default-500 mb-4">
-              Gán lớp học vào kỳ học và khung chương trình đào tạo để quản lý buổi học và điểm danh.
+              Gán lớp học vào kỳ học và đối tượng đào tạo để quản lý buổi học và điểm danh.
             </p>
 
             <form onSubmit={handleCreateClass} className="flex flex-col gap-4">
@@ -563,13 +563,13 @@ export const ClassesPage: React.FC = () => {
 
               {/* Curriculum Selection */}
               <div className="flex flex-col gap-1.5">
-                <Label>Khung chương trình đào tạo (Lộ trình)</Label>
+                <Label>Đối tượng đào tạo (Lộ trình)</Label>
                 <select
                   className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
                   value={newClassCurriculumId}
                   onChange={(e) => setNewClassCurriculumId(e.target.value)}
                 >
-                  <option value="">-- Không theo khung (Lớp tự do) --</option>
+                  <option value="">-- Không theo đối tượng đào tạo (Lớp tự do) --</option>
                   {curriculaList.map((curr) => (
                     <option key={curr.id} value={curr.id}>
                       [{curr.code}] {curr.name} ({curr.stagesCount} giai đoạn)
