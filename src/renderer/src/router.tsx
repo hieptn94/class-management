@@ -8,6 +8,7 @@ import {
   createHashHistory
 } from '@tanstack/react-router'
 import { useAuth } from './context/AuthContext'
+import { SemesterProvider } from './context/SemesterContext'
 import { AppLayout } from './layouts/AppLayout'
 import { SignInPage } from './pages/auth/SignInPage'
 import { RegisterRootPage } from './pages/auth/RegisterRootPage'
@@ -19,6 +20,8 @@ import { CalendarPage } from './pages/CalendarPage'
 import { AnalyticsPage } from './pages/AnalyticsPage'
 import { AttendancePage } from './pages/AttendancePage'
 import { GradesPage } from './pages/GradesPage'
+import { SubjectsPage } from './pages/SubjectsPage'
+import { CurriculaPage } from './pages/CurriculaPage'
 
 function RootComponent(): React.JSX.Element {
   const { isLoading } = useAuth()
@@ -52,7 +55,11 @@ function AuthenticatedWrapper(): React.JSX.Element {
     return <Navigate to="/auth/sign-in" />
   }
 
-  return <AppLayout />
+  return (
+    <SemesterProvider>
+      <AppLayout />
+    </SemesterProvider>
+  )
 }
 
 const rootRoute = createRootRoute({
@@ -138,6 +145,18 @@ const gradesRoute = createRoute({
   component: GradesPage
 })
 
+const subjectsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/subjects',
+  component: SubjectsPage
+})
+
+const curriculaRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/curricula',
+  component: CurriculaPage
+})
+
 const routeTree = rootRoute.addChildren([
   authRegisterRoute,
   authRecoveryCodeRoute,
@@ -151,7 +170,9 @@ const routeTree = rootRoute.addChildren([
     calendarRoute,
     analyticsRoute,
     attendanceRoute,
-    gradesRoute
+    gradesRoute,
+    subjectsRoute,
+    curriculaRoute
   ])
 ])
 

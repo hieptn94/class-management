@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "preview": "electron-vite preview"
+    "preview": "electron-vite preview",
+    "seed": "node scripts/seed.ts",
+    "db:seed": "node scripts/seed.ts"
   },
   "keywords": [],
   "author": "",
@@ -43,6 +45,7 @@
     "drizzle-orm": "^0.45.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "xlsx": "^0.18.5",
     "zod": "^4.6.7"
   }
 }

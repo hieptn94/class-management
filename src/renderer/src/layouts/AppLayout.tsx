@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Button, Input, TextField, Label } from '@heroui/react'
 import { useAuth } from '../context/AuthContext'
+import { useSemester } from '../context/SemesterContext'
 
 interface NavItem {
   id: string
@@ -110,6 +112,50 @@ export const AppLayout: React.FC = () => {
 
   const secondaryNavItems: NavItem[] = [
     {
+      id: 'subjects',
+      label: 'Môn học',
+      sublabel: 'Subjects',
+      to: '/subjects',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          strokeWidth={1.5}
+          stroke="currentColor"
+          className="size-5"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25"
+          />
+        </svg>
+      )
+    },
+    {
+      id: 'curricula',
+      label: 'Khung đào tạo',
+      sublabel: 'Curricula',
+      to: '/curricula',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          strokeWidth={1.5}
+          stroke="currentColor"
+          className="size-5"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"
+          />
+        </svg>
+      )
+    },
+    {
       id: 'attendance',
       label: 'Điểm danh',
       sublabel: 'Attendance',
@@ -157,6 +203,43 @@ export const AppLayout: React.FC = () => {
 
   const isItemActive = (to: string): boolean => {
     return currentPath === to || (to === '/calendar' && currentPath === '/')
+  }
+
+  const { semesters, selectedSemesterId, selectedSemester, setSelectedSemesterId, createSemester } =
+    useSemester()
+  const [showCreateSemesterModal, setShowCreateSemesterModal] = useState(false)
+  const [newSemesterName, setNewSemesterName] = useState('')
+  const [newSemesterYear, setNewSemesterYear] = useState('')
+  const [newSemesterStatus, setNewSemesterStatus] = useState<
+    'active' | 'upcoming' | 'completed' | 'continuous'
+  >('active')
+  const [createSemesterError, setCreateSemesterError] = useState<string | null>(null)
+  const [isSubmittingSemester, setIsSubmittingSemester] = useState(false)
+
+  const handleCreateSemester = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!newSemesterName.trim()) {
+      setCreateSemesterError('Vui lòng nhập tên kỳ học')
+      return
+    }
+    setCreateSemesterError(null)
+    setIsSubmittingSemester(true)
+    try {
+      const res = await createSemester({
+        name: newSemesterName.trim(),
+        year: newSemesterYear.trim() || undefined,
+        status: newSemesterStatus
+      })
+      if (res.success) {
+        setShowCreateSemesterModal(false)
+        setNewSemesterName('')
+        setNewSemesterYear('')
+      } else {
+        setCreateSemesterError(res.error || 'Lỗi khi tạo kỳ học')
+      }
+    } finally {
+      setIsSubmittingSemester(false)
+    }
   }
 
   const handleSignOut = async (): Promise<void> => {
@@ -430,9 +513,154 @@ export const AppLayout: React.FC = () => {
 
       {/* Main Content Pane */}
       <div className="relative flex flex-1 flex-col overflow-hidden bg-white transition-all duration-300">
+        {/* Top bar with Semester Switcher */}
+        <header className="h-14 border-b border-default-200/60 bg-white/80 backdrop-blur-md px-6 md:px-8 flex items-center justify-between z-10 shrink-0">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-default-500 uppercase tracking-wider flex items-center gap-1.5">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={1.5}
+                stroke="currentColor"
+                className="size-4 text-default-400"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
+                />
+              </svg>
+              Kỳ học:
+            </span>
+
+            <div className="relative">
+              <select
+                aria-label="Chọn kỳ học"
+                className="h-8 rounded-lg border border-default-200 bg-default-50/70 hover:bg-default-100/70 px-2.5 pr-8 text-xs font-medium text-foreground transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-neutral-900 appearance-none"
+                value={selectedSemesterId}
+                onChange={(e) => setSelectedSemesterId(e.target.value)}
+              >
+                <option value="all">Tất cả kỳ học</option>
+                {semesters.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.year ? `(${s.year})` : ''} -{' '}
+                    {s.status === 'active'
+                      ? 'Đang hoạt động'
+                      : s.status === 'upcoming'
+                        ? 'Sắp mở'
+                        : s.status === 'continuous'
+                          ? 'Liên tục'
+                          : 'Đã kết thúc'}
+                  </option>
+                ))}
+              </select>
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-default-400">
+                <svg className="size-3.5 fill-current" viewBox="0 0 20 20">
+                  <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
+                </svg>
+              </div>
+            </div>
+
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg h-8 px-2.5 text-xs text-default-600 hover:text-foreground"
+              onPress={() => setShowCreateSemesterModal(true)}
+            >
+              + Tạo kỳ mới
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {selectedSemester && (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-default-100 text-default-700">
+                {selectedSemester.status === 'active'
+                  ? '🟢 Đang mở'
+                  : selectedSemester.status === 'upcoming'
+                    ? '🟡 Sắp diễn ra'
+                    : selectedSemester.status === 'continuous'
+                      ? '🔵 Tuyển sinh liên tục'
+                      : '⚪ Đã đóng'}
+              </span>
+            )}
+          </div>
+        </header>
+
         <main className="flex-1 overflow-y-auto bg-white p-6 md:p-8">
           <Outlet />
         </main>
+
+        {/* Modal: Create Flexible Semester */}
+        {showCreateSemesterModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+            <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-default-200">
+              <h3 className="text-lg font-bold text-foreground">Tạo Kỳ Học Linh Hoạt</h3>
+              <p className="text-xs text-default-500 mb-4">
+                Kỳ học có thể độc lập hoặc theo năm, ví dụ: "Kỳ 1", "Khóa Hè 2025", "Lớp K01".
+              </p>
+
+              <form onSubmit={handleCreateSemester} className="flex flex-col gap-4">
+                <TextField isRequired fullWidth name="semesterName">
+                  <Label>Tên kỳ học / khóa học</Label>
+                  <Input
+                    placeholder="VD: Kỳ 1, Khóa Hè 2025, K01 Cấp Tốc..."
+                    value={newSemesterName}
+                    onChange={(e) => setNewSemesterName(e.target.value)}
+                    autoFocus
+                  />
+                </TextField>
+
+                <TextField fullWidth name="semesterYear">
+                  <Label>Năm học / Niên khóa (tuỳ chọn)</Label>
+                  <Input
+                    placeholder="VD: 2024-2025 hoặc để trống"
+                    value={newSemesterYear}
+                    onChange={(e) => setNewSemesterYear(e.target.value)}
+                  />
+                </TextField>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Trạng thái</Label>
+                  <select
+                    className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                    value={newSemesterStatus}
+                    onChange={(e) => setNewSemesterStatus(e.target.value as any)}
+                  >
+                    <option value="active">Đang mở (Active)</option>
+                    <option value="upcoming">Sắp mở (Upcoming)</option>
+                    <option value="continuous">Tuyển sinh liên tục (Continuous)</option>
+                    <option value="completed">Đã kết thúc (Completed)</option>
+                  </select>
+                </div>
+
+                {createSemesterError && (
+                  <p className="text-xs text-danger-600 font-medium">{createSemesterError}</p>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full"
+                    onPress={() => setShowCreateSemesterModal(false)}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    type="submit"
+                    className="rounded-full px-5 bg-black text-white hover:bg-neutral-800"
+                    isPending={isSubmittingSemester}
+                  >
+                    Tạo kỳ học
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

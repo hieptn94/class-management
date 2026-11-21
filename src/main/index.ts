@@ -3,6 +3,8 @@ import { join } from 'path'
 import { existsSync } from 'fs'
 import { initDatabase } from './db'
 import { registerAuthIpcHandlers } from './ipc/auth'
+import { registerStudentsIpcHandlers } from './ipc/students'
+import { registerEducationIpcHandlers } from './ipc/education'
 
 function createWindow(): void {
   const preloadPath = existsSync(join(__dirname, '../preload/index.mjs'))
@@ -44,6 +46,12 @@ app.whenReady().then(() => {
 
   // Register Auth IPC handlers
   registerAuthIpcHandlers()
+
+  // Register Students IPC handlers
+  registerStudentsIpcHandlers()
+
+  // Register Education IPC handlers (Semesters, Subjects, Curricula, Enrollments)
+  registerEducationIpcHandlers()
 
   createWindow()
 
