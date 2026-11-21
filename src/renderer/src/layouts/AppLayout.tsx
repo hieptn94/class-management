@@ -322,10 +322,7 @@ export const AppLayout: React.FC = () => {
             </div>
 
             {/* Secondary Nav List */}
-            <div className="flex flex-col gap-1 pt-2">
-              <span className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-default-400">
-                Mở rộng
-              </span>
+            <div className="flex flex-col gap-1 pt-1">
               {secondaryNavItems.map((item) => {
                 const active = isItemActive(item.to)
                 return (
