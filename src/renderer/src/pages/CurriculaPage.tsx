@@ -171,9 +171,6 @@ export const CurriculaPage: React.FC = () => {
             <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
               Khung chương trình đào tạo
             </h1>
-            <p className="text-sm text-default-500">
-              Thiết kế lộ trình học tập theo giai đoạn và gắn kết các môn học ({curriculaList.length} khung)
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5">

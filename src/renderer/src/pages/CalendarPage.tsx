@@ -357,9 +357,6 @@ export const CalendarPage: React.FC = () => {
                 </span>
               )}
             </div>
-            <p className="text-sm text-default-500">
-              Lịch giảng dạy dựa trên bài học trong giáo trình môn học ({schedulesList.length} ca học đã xếp)
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5">

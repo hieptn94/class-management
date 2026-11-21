@@ -6,7 +6,6 @@ export const AnalyticsPage: React.FC = () => {
     <div className="flex flex-col gap-6 max-w-7xl mx-auto">
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Thống kê</h1>
-        <p className="text-sm text-default-500">Tổng quan chỉ số hoạt động, sĩ số và tỷ lệ chuyên cần</p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

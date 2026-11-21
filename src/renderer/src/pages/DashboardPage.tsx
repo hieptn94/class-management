@@ -17,7 +17,6 @@ export const DashboardPage: React.FC = () => {
       <header className="flex justify-between items-center mb-8 pb-4 border-b border-default-200">
         <div>
           <h1 className="text-2xl font-bold">Quản Lý Lớp Học</h1>
-          <p className="text-sm text-default-500">Không gian làm việc cục bộ</p>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-right">

@@ -204,9 +204,6 @@ export const StudentsPage: React.FC = () => {
                 </span>
               )}
             </div>
-            <p className="text-sm text-default-500">
-              Quản lý danh sách học viên và ghi danh theo kỳ học linh hoạt
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">

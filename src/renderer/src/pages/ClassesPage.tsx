@@ -173,9 +173,6 @@ export const ClassesPage: React.FC = () => {
                 </span>
               )}
             </div>
-            <p className="text-sm text-default-500">
-              Quản lý danh sách các lớp học gắn với kỳ học và chương trình đào tạo ({classesList.length} lớp học)
-            </p>
           </div>
 
           {/* Right Toolbar Actions */}

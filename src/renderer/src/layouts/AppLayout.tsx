@@ -306,13 +306,13 @@ export const AppLayout: React.FC = () => {
                     key={item.id}
                     type="button"
                     onClick={() => navigate({ to: item.to })}
-                    className={`flex flex-col items-center justify-center rounded-xl p-3.5 transition-all text-center ${
+                    className={`flex flex-col items-center justify-center rounded-xl p-3.5 transition-colors duration-200 text-center ${
                       active
-                        ? 'bg-default-100/90 text-foreground shadow-xs font-semibold ring-1 ring-default-300/60'
-                        : 'bg-default-50/70 text-default-600 hover:bg-default-100/60 hover:text-foreground'
+                        ? 'bg-[rgba(17,17,0,0.09)] text-foreground shadow-xs font-semibold ring-1 ring-default-300/60'
+                        : 'bg-[rgba(17,17,0,0.04)] text-default-600 hover:bg-[rgba(17,17,0,0.09)] hover:text-foreground'
                     }`}
                   >
-                    <div className={`mb-1.5 ${active ? 'text-foreground' : 'text-default-500'}`}>
+                    <div className={`mb-1.5 transition-colors duration-200 ${active ? 'text-foreground' : 'text-default-500'}`}>
                       {item.icon}
                     </div>
                     <span className="text-xs font-medium leading-tight">{item.label}</span>
@@ -437,10 +437,10 @@ export const AppLayout: React.FC = () => {
                     type="button"
                     onClick={() => navigate({ to: item.to })}
                     title={`${item.label} (${item.sublabel})`}
-                    className={`flex size-10 items-center justify-center rounded-xl transition-all ${
+                    className={`flex size-10 items-center justify-center rounded-xl transition-colors duration-200 ${
                       active
-                        ? 'bg-default-100 text-foreground shadow-xs font-semibold ring-1 ring-default-300/60'
-                        : 'text-default-500 hover:bg-default-50 hover:text-foreground'
+                        ? 'bg-[rgba(17,17,0,0.09)] text-foreground shadow-xs font-semibold ring-1 ring-default-300/60'
+                        : 'bg-[rgba(17,17,0,0.04)] text-default-500 hover:bg-[rgba(17,17,0,0.09)] hover:text-foreground'
                     }`}
                   >
                     {item.icon}
