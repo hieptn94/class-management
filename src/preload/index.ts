@@ -112,11 +112,6 @@ const api = {
       ipcRenderer.invoke('lessons:delete', payload)
   },
 
-  sessions: {
-    listBySubject: (payload: { subjectId: string }): Promise<{ success: boolean; sessions: any[]; error?: string }> =>
-      ipcRenderer.invoke('sessions:listBySubject', payload)
-  },
-
   schedules: {
     list: (payload?: {
       semesterId?: string

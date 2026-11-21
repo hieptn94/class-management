@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Card, Button, Input, TextField, Label } from '@heroui/react'
+import { Button, Input, TextField, Label } from '@heroui/react'
 import { useNavigate } from '@tanstack/react-router'
 import {
   SessionScheduleItem,
   ClassItem,
-  Curriculum,
-  AssignedSubject,
-  Subject,
-  TemplateSessionItem
+  LessonItem
 } from '../../../../preload'
 import { useSemester } from '../context/SemesterContext'
 
@@ -25,8 +22,6 @@ export const CalendarPage: React.FC = () => {
   // Data state
   const [schedulesList, setSchedulesList] = useState<SessionScheduleItem[]>([])
   const [classesList, setClassesList] = useState<ClassItem[]>([])
-  const [curriculaList, setCurriculaList] = useState<Curriculum[]>([])
-  const [allSubjectsList, setAllSubjectsList] = useState<Subject[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
   // Filter state for class checkboxes in sidebar
@@ -39,14 +34,12 @@ export const CalendarPage: React.FC = () => {
   const [showAddSessionModal, setShowAddSessionModal] = useState(false)
   const [formSemesterId, setFormSemesterId] = useState<string>('')
   const [formClassId, setFormClassId] = useState<string>('')
-  const [formCurriculumId, setFormCurriculumId] = useState<string>('')
-  const [formCurriculumSubjects, setFormCurriculumSubjects] = useState<AssignedSubject[]>([])
-  const [formSubjectId, setFormSubjectId] = useState<string>('')
 
-  // Template sessions for selected subject
-  const [availableTemplateSessions, setAvailableTemplateSessions] = useState<TemplateSessionItem[]>([])
-  const [formSessionId, setFormSessionId] = useState<string>('')
-  const [isLoadingTemplateSessions, setIsLoadingTemplateSessions] = useState(false)
+  // Available lessons for selected class
+  const [availableLessons, setAvailableLessons] = useState<LessonItem[]>([])
+  const [formLessonId, setFormLessonId] = useState<string>('')
+  const [formSessionIndex, setFormSessionIndex] = useState<number>(1)
+  const [isLoadingLessons, setIsLoadingLessons] = useState(false)
 
   const [sessionDate, setSessionDate] = useState<string>('')
   const [sessionStartTime, setSessionStartTime] = useState<string>('18:00')
@@ -89,11 +82,9 @@ export const CalendarPage: React.FC = () => {
       setIsLoading(true)
       const semesterFilter = selectedSemesterId !== 'all' ? selectedSemesterId : undefined
 
-      const [schedRes, classRes, currRes, subRes] = await Promise.all([
+      const [schedRes, classRes] = await Promise.all([
         window.api.schedules.list({ semesterId: semesterFilter }),
-        window.api.classes.list({ semesterId: semesterFilter }),
-        window.api.curricula.list(),
-        window.api.subjects.list()
+        window.api.classes.list({ semesterId: semesterFilter })
       ])
 
       if (schedRes.success) {
@@ -103,12 +94,6 @@ export const CalendarPage: React.FC = () => {
         setClassesList(classRes.classes)
         // By default, select all classes
         setSelectedClassIds(new Set(classRes.classes.map((c) => c.id)))
-      }
-      if (currRes.success) {
-        setCurriculaList(currRes.curricula)
-      }
-      if (subRes.success) {
-        setAllSubjectsList(subRes.subjects)
       }
     } catch (err) {
       console.error('Lỗi khi tải dữ liệu lịch học:', err)
@@ -234,57 +219,41 @@ export const CalendarPage: React.FC = () => {
     (c) => !formSemesterId || c.semesterId === formSemesterId
   )
 
-  // Load template sessions when subject changes
-  const loadTemplateSessions = async (subjectId: string): Promise<void> => {
+  // Load syllabus lessons for selected class's subject
+  const loadClassLessons = async (subjectId: string): Promise<void> => {
     if (!subjectId) {
-      setAvailableTemplateSessions([])
-      setFormSessionId('')
+      setAvailableLessons([])
+      setFormLessonId('')
+      setFormSessionIndex(1)
       return
     }
     try {
-      setIsLoadingTemplateSessions(true)
-      const res = await window.api.sessions.listBySubject({ subjectId })
-      if (res.success && res.sessions.length > 0) {
-        setAvailableTemplateSessions(res.sessions)
-        setFormSessionId(res.sessions[0].id)
+      setIsLoadingLessons(true)
+      const res = await window.api.lessons.list({ subjectId })
+      if (res.success && res.lessons.length > 0) {
+        setAvailableLessons(res.lessons)
+        setFormLessonId(res.lessons[0].id)
+        setFormSessionIndex(1)
       } else {
-        setAvailableTemplateSessions([])
-        setFormSessionId('')
+        setAvailableLessons([])
+        setFormLessonId('')
+        setFormSessionIndex(1)
       }
     } catch (err) {
-      console.error('Lỗi khi tải buổi học mẫu của môn học:', err)
-      setAvailableTemplateSessions([])
-      setFormSessionId('')
+      console.error('Lỗi khi tải danh mục bài học:', err)
+      setAvailableLessons([])
+      setFormLessonId('')
+      setFormSessionIndex(1)
     } finally {
-      setIsLoadingTemplateSessions(false)
+      setIsLoadingLessons(false)
     }
   }
 
-  // Load subjects for the selected curriculum in form
-  const loadCurriculumSubjects = async (curriculumId: string): Promise<string> => {
-    if (!curriculumId) {
-      setFormCurriculumSubjects([])
-      const fallbackSubId = allSubjectsList[0]?.id || ''
-      setFormSubjectId(fallbackSubId)
-      return fallbackSubId
-    }
-    try {
-      const res = await window.api.curricula.getWithSubjects({ id: curriculumId })
-      if (res.success && res.subjects && res.subjects.length > 0) {
-        setFormCurriculumSubjects(res.subjects)
-        const subId = res.subjects[0].subjectId
-        setFormSubjectId(subId)
-        return subId
-      } else {
-        setFormCurriculumSubjects([])
-        const fallbackSubId = allSubjectsList[0]?.id || ''
-        setFormSubjectId(fallbackSubId)
-        return fallbackSubId
-      }
-    } catch (err) {
-      console.error('Lỗi khi tải môn học của chương trình:', err)
-      return ''
-    }
+  // Format schedule display title: "Tên bài học (Buổi 1/2)"
+  const formatScheduleTitle = (s: SessionScheduleItem): string => {
+    return s.lessonSessionCount > 1
+      ? `${s.lessonTitle} (${s.sessionIndex}/${s.lessonSessionCount})`
+      : s.lessonTitle
   }
 
   const openAddModal = async (dateToUse?: Date): Promise<void> => {
@@ -297,22 +266,21 @@ export const CalendarPage: React.FC = () => {
     const classesInSem = classesList.filter((c) => !semId || c.semesterId === semId)
     const initialClass = classesInSem[0] || classesList[0]
 
-    let targetSubId = ''
     if (initialClass) {
       setFormClassId(initialClass.id)
       setSessionRoom(initialClass.room || '')
-      const currId = initialClass.curriculumId || curriculaList[0]?.id || ''
-      setFormCurriculumId(currId)
-      targetSubId = await loadCurriculumSubjects(currId)
+      if (initialClass.subjectId) {
+        await loadClassLessons(initialClass.subjectId)
+      } else {
+        setAvailableLessons([])
+        setFormLessonId('')
+        setFormSessionIndex(1)
+      }
     } else {
       setFormClassId('')
-      const currId = curriculaList[0]?.id || ''
-      setFormCurriculumId(currId)
-      targetSubId = await loadCurriculumSubjects(currId)
-    }
-
-    if (targetSubId) {
-      await loadTemplateSessions(targetSubId)
+      setAvailableLessons([])
+      setFormLessonId('')
+      setFormSessionIndex(1)
     }
 
     setFormError(null)
@@ -326,6 +294,9 @@ export const CalendarPage: React.FC = () => {
       await handleFormClassChange(filtered[0].id, filtered)
     } else {
       setFormClassId('')
+      setAvailableLessons([])
+      setFormLessonId('')
+      setFormSessionIndex(1)
     }
   }
 
@@ -336,17 +307,13 @@ export const CalendarPage: React.FC = () => {
     if (found?.room) {
       setSessionRoom(found.room)
     }
-    const currId = found?.curriculumId || curriculaList[0]?.id || ''
-    setFormCurriculumId(currId)
-    const subId = await loadCurriculumSubjects(currId)
-    if (subId) {
-      await loadTemplateSessions(subId)
+    if (found?.subjectId) {
+      await loadClassLessons(found.subjectId)
+    } else {
+      setAvailableLessons([])
+      setFormLessonId('')
+      setFormSessionIndex(1)
     }
-  }
-
-  const handleFormSubjectChange = async (subjectId: string): Promise<void> => {
-    setFormSubjectId(subjectId)
-    await loadTemplateSessions(subjectId)
   }
 
   const handleCreateSchedule = async (e: React.FormEvent): Promise<void> => {
@@ -361,12 +328,8 @@ export const CalendarPage: React.FC = () => {
       setFormError('Vui lòng chọn lớp học.')
       return
     }
-    if (!formSubjectId) {
-      setFormError('Vui lòng chọn môn học.')
-      return
-    }
-    if (!formSessionId) {
-      setFormError('Vui lòng chọn bài học (buổi mẫu) để xếp lịch.')
+    if (!formLessonId) {
+      setFormError('Vui lòng chọn bài học và buổi học để xếp lịch.')
       return
     }
     if (!sessionDate) {
@@ -374,14 +337,17 @@ export const CalendarPage: React.FC = () => {
       return
     }
 
+    const selectedClass = classesList.find((c) => c.id === formClassId)
+
     setIsSubmitting(true)
     try {
       const res = await window.api.schedules.create({
-        sessionId: formSessionId,
         classId: formClassId,
+        lessonId: formLessonId,
+        sessionIndex: formSessionIndex,
         semesterId: formSemesterId,
-        curriculumId: formCurriculumId || undefined,
-        subjectId: formSubjectId,
+        subjectId: selectedClass?.subjectId || '',
+        curriculumId: selectedClass?.curriculumId || undefined,
         date: sessionDate,
         startTime: sessionStartTime,
         endTime: sessionEndTime,
@@ -594,8 +560,6 @@ export const CalendarPage: React.FC = () => {
     return cells
   }, [activeDate])
 
-  const selectedClassItem = classesList.find((c) => c.id === formClassId)
-  const selectedCurriculumItem = curriculaList.find((c) => c.id === formCurriculumId)
 
   return (
     <div className="flex flex-col h-[calc(100vh-5rem)] max-w-full overflow-hidden bg-white text-neutral-900 select-none">
@@ -958,13 +922,13 @@ export const CalendarPage: React.FC = () => {
                                 setSelectedScheduleDetail(schedule)
                               }}
                               className={`w-full text-left px-1.5 py-0.5 rounded-md text-[11px] font-medium border truncate transition-opacity hover:opacity-90 flex items-center gap-1.5 ${color.chip}`}
-                              title={`${schedule.startTime} - ${schedule.sessionTitle}`}
+                              title={`${schedule.startTime} - ${formatScheduleTitle(schedule)}`}
                             >
                               <span className={`size-1.5 rounded-full ${color.dot} shrink-0`} />
                               <span className="font-mono text-[10px] font-bold shrink-0">
                                 {schedule.startTime}
                               </span>
-                              <span className="truncate">{schedule.sessionTitle}</span>
+                              <span className="truncate">{formatScheduleTitle(schedule)}</span>
                             </button>
                           )
                         })}
@@ -1109,7 +1073,7 @@ export const CalendarPage: React.FC = () => {
                                 </span>
                               </div>
                               <h5 className="font-bold text-xs text-neutral-900 truncate mt-0.5">
-                                {schedule.sessionTitle}
+                                {formatScheduleTitle(schedule)}
                               </h5>
                               <p className="text-[10px] text-neutral-600 truncate">
                                 {schedule.className} {schedule.room ? `• ${schedule.room}` : ''}
@@ -1241,7 +1205,7 @@ export const CalendarPage: React.FC = () => {
 
                         <div>
                           <h4 className="font-extrabold text-sm text-neutral-900">
-                            {schedule.sessionTitle}
+                            {formatScheduleTitle(schedule)}
                           </h4>
                           <p className="text-xs text-neutral-500 mt-0.5">
                             Bài {schedule.lessonOrder}: {schedule.lessonTitle} • Phòng:{' '}
@@ -1286,7 +1250,12 @@ export const CalendarPage: React.FC = () => {
             {/* Title & Subject */}
             <div>
               <h3 className="font-extrabold text-base text-neutral-900">
-                {selectedScheduleDetail.sessionTitle}
+                {selectedScheduleDetail.lessonTitle}{' '}
+                {selectedScheduleDetail.lessonSessionCount > 1 && (
+                  <span className="text-sm font-semibold text-neutral-500">
+                    (Buổi {selectedScheduleDetail.sessionIndex}/{selectedScheduleDetail.lessonSessionCount})
+                  </span>
+                )}
               </h3>
               <p className="text-xs text-neutral-500 font-medium mt-0.5">
                 Môn học: {selectedScheduleDetail.subjectName}
@@ -1359,7 +1328,7 @@ export const CalendarPage: React.FC = () => {
                 onClick={() =>
                   handleDeleteSchedule(
                     selectedScheduleDetail.id,
-                    selectedScheduleDetail.sessionTitle
+                    selectedScheduleDetail.lessonTitle
                   )
                 }
                 className="text-danger-600 hover:underline font-semibold"
@@ -1440,57 +1409,37 @@ export const CalendarPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Step 3: Curriculum Info Banner */}
-              {selectedCurriculumItem && (
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-neutral-100/70 border border-neutral-200/60 text-xs">
-                  <span className="font-bold text-neutral-500">Đối tượng đào tạo:</span>
-                  <span className="font-semibold text-neutral-900">
-                    {selectedCurriculumItem.name} ({selectedCurriculumItem.code})
-                  </span>
-                </div>
-              )}
+              {/* Step 3: Class's Subject Info Banner */}
+              {classesList.find((c) => c.id === formClassId) && (() => {
+                const sel = classesList.find((c) => c.id === formClassId)!
+                return (
+                  <div className="flex flex-col gap-1 p-3 rounded-xl bg-neutral-50 border border-neutral-200/80 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-neutral-500">Môn học triển khai:</span>
+                      <span className="font-bold text-neutral-900">
+                        [{sel.subjectCode || 'MÔN'}] {sel.subjectName || 'Chưa gán môn'}
+                      </span>
+                    </div>
+                    {sel.curriculumName && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-neutral-500">Đối tượng đào tạo:</span>
+                        <span className="font-medium text-neutral-700">
+                          {sel.curriculumName}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
 
-              {/* Step 4: Subject Selection within Curriculum */}
+              {/* Step 4: Select Lesson & Session to Schedule */}
               <div className="flex flex-col gap-1.5">
-                <Label>3. Môn học trong chương trình đào tạo</Label>
-                {formCurriculumSubjects.length > 0 ? (
-                  <select
-                    className="h-9 w-full rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                    value={formSubjectId}
-                    onChange={(e) => handleFormSubjectChange(e.target.value)}
-                  >
-                    {formCurriculumSubjects.map((sub) => (
-                      <option key={sub.subjectId} value={sub.subjectId}>
-                        [Giai đoạn {sub.stageOrder}] [{sub.subjectCode}] {sub.subjectName} (
-                        {sub.subjectPeriods} buổi)
-                      </option>
-                    ))}
-                  </select>
-                ) : allSubjectsList.length > 0 ? (
-                  <select
-                    className="h-9 w-full rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                    value={formSubjectId}
-                    onChange={(e) => handleFormSubjectChange(e.target.value)}
-                  >
-                    {allSubjectsList.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        [{s.code}] {s.name} ({s.periods} buổi)
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <p className="text-xs text-danger-500">Chưa có môn học nào trong hệ thống.</p>
-                )}
-              </div>
-
-              {/* Step 5: Select Lesson / Template Session to Schedule */}
-              <div className="flex flex-col gap-1.5">
-                <Label>4. Bài học / Buổi dạy mẫu trong giáo trình</Label>
-                {isLoadingTemplateSessions ? (
+                <Label>3. Bài học & Buổi học trong giáo trình môn</Label>
+                {isLoadingLessons ? (
                   <p className="text-xs text-neutral-400 animate-pulse">
                     Đang tải danh mục bài học...
                   </p>
-                ) : availableTemplateSessions.length === 0 ? (
+                ) : availableLessons.length === 0 ? (
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
                     Môn học này chưa có bài học nào trong giáo trình. Vui lòng vào trang{' '}
                     <strong>Môn học</strong> để thêm bài học (Lý thuyết / Thực hành / Kiểm tra)
@@ -1499,23 +1448,30 @@ export const CalendarPage: React.FC = () => {
                 ) : (
                   <select
                     className="h-9 w-full rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                    value={formSessionId}
-                    onChange={(e) => setFormSessionId(e.target.value)}
+                    value={`${formLessonId}__${formSessionIndex}`}
+                    onChange={(e) => {
+                      const [lId, sIdx] = e.target.value.split('__')
+                      setFormLessonId(lId)
+                      setFormSessionIndex(Number(sIdx))
+                    }}
                   >
-                    {availableTemplateSessions.map((ts) => {
-                      const typeLabel =
-                        ts.lessonType === 'theory'
-                          ? '📘 Lý thuyết'
-                          : ts.lessonType === 'practice'
-                            ? '💻 Thực hành'
-                            : '📝 Kiểm tra'
+                    {availableLessons.flatMap((l) =>
+                      Array.from({ length: l.sessionCount }, (_, i) => {
+                        const typeLabel =
+                          l.type === 'theory'
+                            ? '📘 Lý thuyết'
+                            : l.type === 'practice'
+                              ? '💻 Thực hành'
+                              : '📝 Kiểm tra'
 
-                      return (
-                        <option key={ts.id} value={ts.id}>
-                          [{typeLabel}] Bài {ts.lessonOrder}: {ts.lessonTitle} — {ts.title}
-                        </option>
-                      )
-                    })}
+                        return (
+                          <option key={`${l.id}__${i + 1}`} value={`${l.id}__${i + 1}`}>
+                            [{typeLabel}] Bài {l.order}: {l.title}{' '}
+                            {l.sessionCount > 1 ? `(Buổi ${i + 1}/${l.sessionCount})` : ''}
+                          </option>
+                        )
+                      })
+                    )}
                   </select>
                 )}
               </div>
@@ -1591,8 +1547,8 @@ export const CalendarPage: React.FC = () => {
                   isPending={isSubmitting}
                   isDisabled={
                     availableClassesInForm.length === 0 ||
-                    availableTemplateSessions.length === 0 ||
-                    !formSessionId
+                    availableLessons.length === 0 ||
+                    !formLessonId
                   }
                 >
                   Lưu buổi học

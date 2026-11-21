@@ -5,7 +5,6 @@ import { getDb } from '../db'
 import {
   classes,
   lessons,
-  sessions,
   sessionSchedules,
   subjects,
   semesters,
@@ -70,8 +69,8 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       _event,
       payload: {
         semesterId: string
+        subjectId: string
         curriculumId?: string
-        subjectId?: string
         code: string
         name: string
         room?: string
@@ -87,6 +86,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         if (!code) return { success: false, error: 'Mã lớp không được để trống.' }
         if (!name) return { success: false, error: 'Tên lớp không được để trống.' }
         if (!payload.semesterId) return { success: false, error: 'Vui lòng chọn kỳ học.' }
+        if (!payload.subjectId) return { success: false, error: 'Vui lòng chọn môn học cho lớp học này.' }
 
         // Check unique code
         const existing = db.select().from(classes).where(eq(classes.code, code)).get()
@@ -98,8 +98,8 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         const newClass = {
           id: crypto.randomUUID(),
           semesterId: payload.semesterId,
+          subjectId: payload.subjectId,
           curriculumId: payload.curriculumId || null,
-          subjectId: payload.subjectId || null,
           code,
           name,
           room: payload.room?.trim() || null,
@@ -206,28 +206,6 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         // Insert Lesson
         db.insert(lessons).values(newLesson).run()
 
-        // Automatically generate `sessionCount` template sessions for this lesson
-        for (let i = 1; i <= sessionCount; i++) {
-          const sessionTitle =
-            sessionCount > 1
-              ? `${title} (Buổi ${i}/${sessionCount})`
-              : title
-
-          db.insert(sessions)
-            .values({
-              id: crypto.randomUUID(),
-              lessonId,
-              subjectId: payload.subjectId,
-              sessionIndex: i,
-              title: sessionTitle,
-              type,
-              description: payload.description?.trim() || null,
-              createdAt: now,
-              updatedAt: now
-            })
-            .run()
-        }
-
         return { success: true, lesson: newLesson }
       } catch (error) {
         console.error('Lỗi khi tạo bài học:', error)
@@ -251,44 +229,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
   )
 
   // ==========================================
-  // 3. SESSIONS (SESSION MẪU CỦA BÀI HỌC)
-  // ==========================================
-  ipcMain.handle(
-    'sessions:listBySubject',
-    async (_event, payload: { subjectId: string }) => {
-      try {
-        if (!payload.subjectId) return { success: false, sessions: [], error: 'Thiếu ID môn học.' }
-
-        const templateSessions = db
-          .select({
-            id: sessions.id,
-            lessonId: sessions.lessonId,
-            subjectId: sessions.subjectId,
-            sessionIndex: sessions.sessionIndex,
-            title: sessions.title,
-            type: sessions.type,
-            description: sessions.description,
-            lessonTitle: lessons.title,
-            lessonOrder: lessons.order,
-            lessonType: lessons.type,
-            lessonSessionCount: lessons.sessionCount
-          })
-          .from(sessions)
-          .innerJoin(lessons, eq(sessions.lessonId, lessons.id))
-          .where(eq(sessions.subjectId, payload.subjectId))
-          .orderBy(asc(lessons.order), asc(sessions.sessionIndex))
-          .all()
-
-        return { success: true, sessions: templateSessions }
-      } catch (error) {
-        console.error('Lỗi khi lấy danh sách session mẫu:', error)
-        return { success: false, sessions: [], error: (error as Error).message }
-      }
-    }
-  )
-
-  // ==========================================
-  // 4. SESSION SCHEDULES (XẾP LỊCH THỰC TẾ TRÊN CALENDAR)
+  // 3. SESSION SCHEDULES (LỊCH GIẢNG DẠY CỦA LỚP HỌC)
   // ==========================================
   ipcMain.handle(
     'schedules:list',
@@ -306,8 +247,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         const query = db
           .select({
             id: sessionSchedules.id,
-            sessionId: sessionSchedules.sessionId,
             classId: sessionSchedules.classId,
+            lessonId: sessionSchedules.lessonId,
+            sessionIndex: sessionSchedules.sessionIndex,
             semesterId: sessionSchedules.semesterId,
             subjectId: sessionSchedules.subjectId,
             curriculumId: sessionSchedules.curriculumId,
@@ -318,11 +260,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
             status: sessionSchedules.status,
             notes: sessionSchedules.notes,
             createdAt: sessionSchedules.createdAt,
-            // From template session & lesson
-            sessionTitle: sessions.title,
-            sessionType: sessions.type,
-            sessionIndex: sessions.sessionIndex,
-            lessonId: lessons.id,
+            // From lesson
             lessonTitle: lessons.title,
             lessonOrder: lessons.order,
             lessonType: lessons.type,
@@ -339,8 +277,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
             curriculumCode: curricula.code
           })
           .from(sessionSchedules)
-          .innerJoin(sessions, eq(sessionSchedules.sessionId, sessions.id))
-          .innerJoin(lessons, eq(sessions.lessonId, lessons.id))
+          .innerJoin(lessons, eq(sessionSchedules.lessonId, lessons.id))
           .innerJoin(classes, eq(sessionSchedules.classId, classes.id))
           .innerJoin(subjects, eq(sessionSchedules.subjectId, subjects.id))
           .innerJoin(semesters, eq(sessionSchedules.semesterId, semesters.id))
@@ -388,9 +325,10 @@ export function registerClassesAndSessionsIpcHandlers(): void {
     async (
       _event,
       payload: {
-        sessionId: string
         classId: string
-        semesterId: string
+        lessonId: string
+        sessionIndex?: number
+        semesterId?: string
         subjectId?: string
         curriculumId?: string
         date: string // "YYYY-MM-DD"
@@ -402,47 +340,37 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       }
     ) => {
       try {
-        if (!payload.sessionId) return { success: false, error: 'Vui lòng chọn bài học (session mẫu).' }
         if (!payload.classId) return { success: false, error: 'Vui lòng chọn lớp học.' }
-        if (!payload.semesterId) return { success: false, error: 'Vui lòng chọn kỳ học.' }
+        if (!payload.lessonId) return { success: false, error: 'Vui lòng chọn bài học trong giáo trình.' }
         if (!payload.date) return { success: false, error: 'Vui lòng chọn ngày học.' }
         if (!payload.startTime || !payload.endTime) {
           return { success: false, error: 'Vui lòng nhập khung giờ học.' }
         }
 
-        // Lookup template session if subjectId or curriculumId missing
-        const templateSession = db
-          .select()
-          .from(sessions)
-          .where(eq(sessions.id, payload.sessionId))
-          .get()
-
-        if (!templateSession) {
-          return { success: false, error: 'Session mẫu của bài học không tồn tại.' }
+        // Lookup parent class
+        const parentClass = db.select().from(classes).where(eq(classes.id, payload.classId)).get()
+        if (!parentClass) {
+          return { success: false, error: 'Lớp học không tồn tại.' }
         }
 
-        const subjectId = payload.subjectId || templateSession.subjectId
-
-        let finalCurriculumId = payload.curriculumId || null
-        if (!finalCurriculumId) {
-          const parentClass = db.select().from(classes).where(eq(classes.id, payload.classId)).get()
-          if (parentClass?.curriculumId) {
-            finalCurriculumId = parentClass.curriculumId
-          }
-        }
+        const semesterId = payload.semesterId || parentClass.semesterId
+        const subjectId = payload.subjectId || parentClass.subjectId
+        const curriculumId = payload.curriculumId || parentClass.curriculumId || null
+        const sessionIndex = Math.max(1, Number(payload.sessionIndex) || 1)
 
         const now = new Date().toISOString()
         const newSchedule = {
           id: crypto.randomUUID(),
-          sessionId: payload.sessionId,
           classId: payload.classId,
-          semesterId: payload.semesterId,
+          lessonId: payload.lessonId,
+          sessionIndex,
+          semesterId,
           subjectId,
-          curriculumId: finalCurriculumId,
+          curriculumId,
           date: payload.date,
           startTime: payload.startTime,
           endTime: payload.endTime,
-          room: payload.room?.trim() || null,
+          room: payload.room?.trim() || parentClass.room || null,
           notes: payload.notes?.trim() || null,
           status: payload.status || 'scheduled',
           createdAt: now,

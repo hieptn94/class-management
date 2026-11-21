@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Card, Button, Input, TextField, Label, FieldError } from '@heroui/react'
 import { useForm } from '@tanstack/react-form'
-import { Subject, LessonItem, TemplateSessionItem } from '../../../../preload'
+import { Subject, LessonItem } from '../../../../preload'
 import { subjectSchema } from '../schemas/education'
 
 export const SubjectsPage: React.FC = () => {
@@ -14,7 +14,6 @@ export const SubjectsPage: React.FC = () => {
   // Lesson Management Modal State
   const [selectedSubjectForLessons, setSelectedSubjectForLessons] = useState<Subject | null>(null)
   const [subjectLessons, setSubjectLessons] = useState<LessonItem[]>([])
-  const [subjectTemplateSessions, setSubjectTemplateSessions] = useState<TemplateSessionItem[]>([])
   const [isLoadingLessons, setIsLoadingLessons] = useState(false)
   const [lessonFormTitle, setLessonFormTitle] = useState('')
   const [lessonFormType, setLessonFormType] = useState<'theory' | 'practice' | 'exam'>('theory')
@@ -44,15 +43,9 @@ export const SubjectsPage: React.FC = () => {
   const loadLessonsForSubject = async (subjectId: string): Promise<void> => {
     try {
       setIsLoadingLessons(true)
-      const [lessonsRes, sessionsRes] = await Promise.all([
-        window.api.lessons.list({ subjectId }),
-        window.api.sessions.listBySubject({ subjectId })
-      ])
-      if (lessonsRes.success) {
-        setSubjectLessons(lessonsRes.lessons)
-      }
-      if (sessionsRes.success) {
-        setSubjectTemplateSessions(sessionsRes.sessions)
+      const res = await window.api.lessons.list({ subjectId })
+      if (res.success) {
+        setSubjectLessons(res.lessons)
       }
     } catch (err) {
       console.error('Lỗi tải bài học môn học:', err)
@@ -573,11 +566,12 @@ export const SubjectsPage: React.FC = () => {
                 </form>
               </div>
 
-              {/* Lessons & Template Sessions List */}
+              {/* Lessons List */}
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-xs text-foreground uppercase tracking-wider">
-                    Danh sách bài học & Buổi dạy mẫu ({subjectLessons.length} bài • {subjectTemplateSessions.length} buổi mẫu)
+                    Danh sách bài học giáo trình ({subjectLessons.length} bài •{' '}
+                    {subjectLessons.reduce((acc, l) => acc + l.sessionCount, 0)} buổi giảng dạy)
                   </h4>
                 </div>
 
@@ -591,74 +585,68 @@ export const SubjectsPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2.5">
-                    {subjectLessons.map((lesson) => {
-                      const lessonSessions = subjectTemplateSessions.filter(
-                        (ts) => ts.lessonId === lesson.id
-                      )
-
-                      return (
-                        <div
-                          key={lesson.id}
-                          className="p-3.5 rounded-2xl border border-default-200 bg-white flex flex-col gap-2 hover:border-default-300 transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-extrabold size-6 rounded-lg bg-default-100 flex items-center justify-center text-foreground shrink-0">
-                                {lesson.order}
-                              </span>
-                              {getLessonTypeBadge(lesson.type)}
-                              <h5 className="font-bold text-sm text-foreground">
-                                {lesson.title}
-                              </h5>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-default-100 text-default-700">
-                                {lesson.sessionCount} buổi dạy
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteLesson(lesson.id, lesson.title)}
-                                className="size-6 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
-                                title="Xóa bài học"
-                              >
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  strokeWidth={1.5}
-                                  stroke="currentColor"
-                                  className="size-3.5"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="M6 18 18 6M6 6l12 12"
-                                  />
-                                </svg>
-                              </button>
-                            </div>
+                    {subjectLessons.map((lesson) => (
+                      <div
+                        key={lesson.id}
+                        className="p-3.5 rounded-2xl border border-default-200 bg-white flex flex-col gap-2 hover:border-default-300 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-extrabold size-6 rounded-lg bg-default-100 flex items-center justify-center text-foreground shrink-0">
+                              {lesson.order}
+                            </span>
+                            {getLessonTypeBadge(lesson.type)}
+                            <h5 className="font-bold text-sm text-foreground">
+                              {lesson.title}
+                            </h5>
                           </div>
 
-                          {lesson.description && (
-                            <p className="text-xs text-default-500 pl-8">{lesson.description}</p>
-                          )}
-
-                          {/* Template sessions pills */}
-                          <div className="pl-8 pt-1 flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] text-default-400 font-medium">Buổi mẫu:</span>
-                            {lessonSessions.map((ts) => (
-                              <span
-                                key={ts.id}
-                                className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-default-100/80 text-default-700 border border-default-200/50"
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-default-100 text-default-700">
+                              {lesson.sessionCount} buổi dạy
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLesson(lesson.id, lesson.title)}
+                              className="size-6 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                              title="Xóa bài học"
+                            >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                strokeWidth={1.5}
+                                stroke="currentColor"
+                                className="size-3.5"
                               >
-                                Buổi {ts.sessionIndex}/{lesson.sessionCount}
-                              </span>
-                            ))}
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M6 18 18 6M6 6l12 12"
+                                />
+                              </svg>
+                            </button>
                           </div>
                         </div>
-                      )
-                    })}
+
+                        {lesson.description && (
+                          <p className="text-xs text-default-500 pl-8">{lesson.description}</p>
+                        )}
+
+                        {/* Session breakdown pill preview */}
+                        <div className="pl-8 pt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] text-default-400 font-medium">Buổi dạy:</span>
+                          {Array.from({ length: lesson.sessionCount }, (_, i) => i + 1).map((idx) => (
+                            <span
+                              key={idx}
+                              className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-default-100/80 text-default-700 border border-default-200/50"
+                            >
+                              Buổi {idx}/{lesson.sessionCount}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

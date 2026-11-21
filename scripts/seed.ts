@@ -488,9 +488,12 @@ async function seedDatabase(dbPath: string): Promise<void> {
       const created = db.select().from(schema.classes).where(eq(schema.classes.id, id)).get()!
       seededClasses.push(created)
     } else {
-      // Update curriculumId if not set
+      // Update curriculumId and subjectId if not set
       if (!existing.curriculumId && c.curriculumId) {
         db.update(schema.classes).set({ curriculumId: c.curriculumId }).where(eq(schema.classes.id, existing.id)).run()
+      }
+      if (!existing.subjectId && c.subjectId) {
+        db.update(schema.classes).set({ subjectId: c.subjectId }).where(eq(schema.classes.id, existing.id)).run()
       }
       seededClasses.push(existing)
     }
@@ -603,13 +606,12 @@ async function seedDatabase(dbPath: string): Promise<void> {
   ]
 
   let seededLessonsCount = 0
-  let seededTemplateSessionsCount = 0
 
   for (const item of sampleLessonsData) {
     if (!item.subject) continue
 
     for (const lData of item.lessons) {
-      let existingLesson = db
+      const existingLesson = db
         .select()
         .from(schema.lessons)
         .where(
@@ -621,10 +623,9 @@ async function seedDatabase(dbPath: string): Promise<void> {
         .get()
 
       const now = new Date().toISOString()
-      let lessonId = existingLesson?.id
 
       if (!existingLesson) {
-        lessonId = crypto.randomUUID()
+        const lessonId = crypto.randomUUID()
         db.insert(schema.lessons)
           .values({
             id: lessonId,
@@ -640,44 +641,11 @@ async function seedDatabase(dbPath: string): Promise<void> {
           .run()
         seededLessonsCount++
       }
-
-      // Ensure template sessions exist for this lesson
-      const currentSessions = db
-        .select()
-        .from(schema.sessions)
-        .where(eq(schema.sessions.lessonId, lessonId!))
-        .all()
-
-      if (currentSessions.length === 0) {
-        for (let i = 1; i <= lData.sessionCount; i++) {
-          const sessionTitle =
-            lData.sessionCount > 1
-              ? `${lData.title} (Buổi ${i}/${lData.sessionCount})`
-              : lData.title
-
-          db.insert(schema.sessions)
-            .values({
-              id: crypto.randomUUID(),
-              lessonId: lessonId!,
-              subjectId: item.subject.id,
-              sessionIndex: i,
-              title: sessionTitle,
-              type: lData.type,
-              description: lData.description,
-              createdAt: now,
-              updatedAt: now
-            })
-            .run()
-          seededTemplateSessionsCount++
-        }
-      }
     }
   }
-  console.log(
-    `✅ Đã đồng bộ bài học môn học (${seededLessonsCount} bài mới) & buổi dạy mẫu (${seededTemplateSessionsCount} buổi mới).`
-  )
+  console.log(`✅ Đã đồng bộ ${seededLessonsCount} bài học giáo trình cho các môn học.`)
 
-  // 10. Seed Lịch học thực tế trên Calendar (Session Schedules)
+  // 10. Seed Lịch học thực tế trên Calendar (Session Schedules trực tiếp từ Bài học)
   if (seededClasses.length > 0) {
     const reactClass = seededClasses.find((c) => c.code === 'REACT-K01') || seededClasses[0]
     const nodeClass = seededClasses.find((c) => c.code === 'NODE-K02') || seededClasses[1]
@@ -698,31 +666,32 @@ async function seedDatabase(dbPath: string): Promise<void> {
       return formatDate(d)
     }
 
-    // Retrieve template sessions for each subject
-    const reactSessions = db
+    // Retrieve syllabus lessons for each subject
+    const reactLessons = db
       .select()
-      .from(schema.sessions)
-      .where(eq(schema.sessions.subjectId, cs102.id))
+      .from(schema.lessons)
+      .where(eq(schema.lessons.subjectId, cs102.id))
       .all()
 
-    const nodeSessions = db
+    const nodeLessons = db
       .select()
-      .from(schema.sessions)
-      .where(eq(schema.sessions.subjectId, cs201.id))
+      .from(schema.lessons)
+      .where(eq(schema.lessons.subjectId, cs201.id))
       .all()
 
-    const uiSessions = db
+    const uiLessons = db
       .select()
-      .from(schema.sessions)
-      .where(eq(schema.sessions.subjectId, ui101.id))
+      .from(schema.lessons)
+      .where(eq(schema.lessons.subjectId, ui101.id))
       .all()
 
     const sampleSchedules = [
       // React Class sessions
-      ...(reactSessions.length > 0
+      ...(reactLessons.length > 0
         ? [
             {
-              sessionId: reactSessions[0].id,
+              lessonId: reactLessons[0].id,
+              sessionIndex: 1,
               classId: reactClass.id,
               semesterId: activeSemester.id,
               subjectId: cs102.id,
@@ -734,10 +703,11 @@ async function seedDatabase(dbPath: string): Promise<void> {
               status: 'completed' as const,
               notes: 'Học viên nắm vững JSX và props'
             },
-            ...(reactSessions.length > 1
+            ...(reactLessons.length > 1
               ? [
                   {
-                    sessionId: reactSessions[1].id,
+                    lessonId: reactLessons[1].id,
+                    sessionIndex: 1,
                     classId: reactClass.id,
                     semesterId: activeSemester.id,
                     subjectId: cs102.id,
@@ -748,13 +718,10 @@ async function seedDatabase(dbPath: string): Promise<void> {
                     room: reactClass.room || 'Phòng 201',
                     status: 'completed' as const,
                     notes: 'Hoàn thành bài tập component tree'
-                  }
-                ]
-              : []),
-            ...(reactSessions.length > 2
-              ? [
+                  },
                   {
-                    sessionId: reactSessions[2].id,
+                    lessonId: reactLessons[1].id,
+                    sessionIndex: 2,
                     classId: reactClass.id,
                     semesterId: activeSemester.id,
                     subjectId: cs102.id,
@@ -772,10 +739,11 @@ async function seedDatabase(dbPath: string): Promise<void> {
         : []),
 
       // Node Class sessions
-      ...(nodeSessions.length > 0
+      ...(nodeLessons.length > 0
         ? [
             {
-              sessionId: nodeSessions[0].id,
+              lessonId: nodeLessons[0].id,
+              sessionIndex: 1,
               classId: nodeClass.id,
               semesterId: activeSemester.id,
               subjectId: cs201.id,
@@ -787,10 +755,11 @@ async function seedDatabase(dbPath: string): Promise<void> {
               status: 'completed' as const,
               notes: 'Cài đặt xong server Express'
             },
-            ...(nodeSessions.length > 1
+            ...(nodeLessons.length > 1
               ? [
                   {
-                    sessionId: nodeSessions[1].id,
+                    lessonId: nodeLessons[1].id,
+                    sessionIndex: 1,
                     classId: nodeClass.id,
                     semesterId: activeSemester.id,
                     subjectId: cs201.id,
@@ -808,10 +777,11 @@ async function seedDatabase(dbPath: string): Promise<void> {
         : []),
 
       // UI Class sessions
-      ...(uiSessions.length > 0
+      ...(uiLessons.length > 0
         ? [
             {
-              sessionId: uiSessions[0].id,
+              lessonId: uiLessons[0].id,
+              sessionIndex: 1,
               classId: uiClass.id,
               semesterId: activeSemester.id,
               subjectId: ui101.id,
@@ -823,10 +793,11 @@ async function seedDatabase(dbPath: string): Promise<void> {
               status: 'scheduled' as const,
               notes: 'Mang theo laptop cài Figma'
             },
-            ...(uiSessions.length > 1
+            ...(uiLessons.length > 1
               ? [
                   {
-                    sessionId: uiSessions[1].id,
+                    lessonId: uiLessons[1].id,
+                    sessionIndex: 1,
                     classId: uiClass.id,
                     semesterId: activeSemester.id,
                     subjectId: ui101.id,
@@ -852,7 +823,8 @@ async function seedDatabase(dbPath: string): Promise<void> {
         .where(
           and(
             eq(schema.sessionSchedules.classId, sc.classId),
-            eq(schema.sessionSchedules.sessionId, sc.sessionId),
+            eq(schema.sessionSchedules.lessonId, sc.lessonId),
+            eq(schema.sessionSchedules.sessionIndex, sc.sessionIndex),
             eq(schema.sessionSchedules.date, sc.date)
           )
         )
@@ -862,7 +834,8 @@ async function seedDatabase(dbPath: string): Promise<void> {
         db.insert(schema.sessionSchedules)
           .values({
             id: crypto.randomUUID(),
-            sessionId: sc.sessionId,
+            lessonId: sc.lessonId,
+            sessionIndex: sc.sessionIndex,
             classId: sc.classId,
             semesterId: sc.semesterId,
             curriculumId: sc.curriculumId,

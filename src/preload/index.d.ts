@@ -70,8 +70,8 @@ export interface EnrolledStudent {
 export interface ClassItem {
   id: string
   semesterId: string
+  subjectId: string
   curriculumId?: string | null
-  subjectId?: string | null
   code: string
   name: string
   room?: string | null
@@ -83,6 +83,7 @@ export interface ClassItem {
   subjectName?: string | null
   subjectCode?: string | null
   subjectPeriods?: number | null
+  subjectColor?: string | null
   semesterName?: string | null
   curriculumName?: string | null
   curriculumCode?: string | null
@@ -100,24 +101,11 @@ export interface LessonItem {
   updatedAt: string
 }
 
-export interface TemplateSessionItem {
-  id: string
-  lessonId: string
-  subjectId: string
-  sessionIndex: number
-  title: string
-  type: 'theory' | 'practice' | 'exam'
-  description?: string | null
-  lessonTitle: string
-  lessonOrder: number
-  lessonType: 'theory' | 'practice' | 'exam'
-  lessonSessionCount: number
-}
-
 export interface SessionScheduleItem {
   id: string
-  sessionId: string
   classId: string
+  lessonId: string
+  sessionIndex: number
   semesterId: string
   subjectId: string
   curriculumId?: string | null
@@ -128,11 +116,7 @@ export interface SessionScheduleItem {
   status: 'scheduled' | 'completed' | 'cancelled'
   notes?: string | null
   createdAt: string
-  // From template session & lesson
-  sessionTitle: string
-  sessionType: 'theory' | 'practice' | 'exam'
-  sessionIndex: number
-  lessonId: string
+  // From lesson
   lessonTitle: string
   lessonOrder: number
   lessonType: 'theory' | 'practice' | 'exam'
@@ -267,8 +251,8 @@ export interface IElectronAPI {
     }>
     create: (payload: {
       semesterId: string
+      subjectId: string
       curriculumId?: string
-      subjectId?: string
       code: string
       name: string
       room?: string
@@ -294,13 +278,6 @@ export interface IElectronAPI {
     }) => Promise<{ success: boolean; lesson?: LessonItem; error?: string }>
     delete: (payload: { id: string }) => Promise<{ success: boolean; error?: string }>
   }
-  sessions: {
-    listBySubject: (payload: { subjectId: string }) => Promise<{
-      success: boolean
-      sessions: TemplateSessionItem[]
-      error?: string
-    }>
-  }
   schedules: {
     list: (payload?: {
       semesterId?: string
@@ -314,9 +291,10 @@ export interface IElectronAPI {
       error?: string
     }>
     create: (payload: {
-      sessionId: string
       classId: string
-      semesterId: string
+      lessonId: string
+      sessionIndex?: number
+      semesterId?: string
       subjectId?: string
       curriculumId?: string
       date: string

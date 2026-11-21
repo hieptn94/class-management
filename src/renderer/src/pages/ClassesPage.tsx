@@ -94,6 +94,10 @@ export const ClassesPage: React.FC = () => {
       setFormError('Vui lòng chọn kỳ học.')
       return
     }
+    if (!newClassSubjectId) {
+      setFormError('Vui lòng chọn môn học cho lớp học này.')
+      return
+    }
 
     setIsSubmitting(true)
     try {
@@ -101,8 +105,8 @@ export const ClassesPage: React.FC = () => {
         code: newClassCode.trim().toUpperCase(),
         name: newClassName.trim(),
         semesterId: newClassSemesterId,
+        subjectId: newClassSubjectId,
         curriculumId: newClassCurriculumId || undefined,
-        subjectId: newClassSubjectId || undefined,
         room: newClassRoom.trim() || undefined,
         color: newClassColor,
         status: 'active'
@@ -561,9 +565,41 @@ export const ClassesPage: React.FC = () => {
                 </select>
               </div>
 
+              {/* Subject Selection (Required) */}
+              <div className="flex flex-col gap-1.5">
+                <Label>Môn học triển khai (Bắt buộc)</Label>
+                {subjectsList.length === 0 ? (
+                  <p className="text-xs text-danger-500">
+                    Chưa có môn học nào. Vui lòng vào trang "Môn học" để tạo môn học trước!
+                  </p>
+                ) : (
+                  <select
+                    className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                    value={newClassSubjectId}
+                    onChange={(e) => {
+                      const subId = e.target.value
+                      setNewClassSubjectId(subId)
+                      const found = subjectsList.find((s) => s.id === subId)
+                      if (found && !newClassCode) {
+                        setNewClassCode(`${found.code}-K01`)
+                      }
+                      if (found && !newClassName) {
+                        setNewClassName(`Lớp ${found.name} K01`)
+                      }
+                    }}
+                  >
+                    {subjectsList.map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        [{sub.code}] {sub.name} ({sub.periods} buổi)
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
               {/* Curriculum Selection */}
               <div className="flex flex-col gap-1.5">
-                <Label>Đối tượng đào tạo (Lộ trình)</Label>
+                <Label>Đối tượng đào tạo (Lộ trình - tuỳ chọn)</Label>
                 <select
                   className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
                   value={newClassCurriculumId}

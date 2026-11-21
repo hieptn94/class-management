@@ -107,8 +107,10 @@ export const classes = sqliteTable('classes', {
   semesterId: text('semester_id')
     .notNull()
     .references(() => semesters.id, { onDelete: 'cascade' }),
+  subjectId: text('subject_id')
+    .notNull()
+    .references(() => subjects.id, { onDelete: 'cascade' }),
   curriculumId: text('curriculum_id').references(() => curricula.id, { onDelete: 'set null' }),
-  subjectId: text('subject_id').references(() => subjects.id, { onDelete: 'set null' }),
   code: text('code').notNull().unique(), // VD: "REACT-K01"
   name: text('name').notNull(), // VD: "Lớp ReactJS & TypeScript Khóa 01"
   room: text('room'), // VD: "Phòng 201"
@@ -138,34 +140,16 @@ export const lessons = sqliteTable('lessons', {
   updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
 })
 
-// 11. Session mẫu của từng bài học (Lesson Template Sessions)
-export const sessions = sqliteTable('sessions', {
-  id: text('id').primaryKey(),
-  lessonId: text('lesson_id')
-    .notNull()
-    .references(() => lessons.id, { onDelete: 'cascade' }),
-  subjectId: text('subject_id')
-    .notNull()
-    .references(() => subjects.id, { onDelete: 'cascade' }),
-  sessionIndex: integer('session_index').notNull().default(1),
-  title: text('title').notNull(),
-  type: text('type', { enum: ['theory', 'practice', 'exam'] })
-    .notNull()
-    .default('theory'),
-  description: text('description'),
-  createdAt: text('created_at').notNull().default(sql`(CURRENT_TIMESTAMP)`),
-  updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
-})
-
-// 12. Xếp lịch buổi học thực tế trên Calendar (Session Schedules)
+// 11. Xếp lịch buổi học thực tế trên Calendar (Session Schedules)
 export const sessionSchedules = sqliteTable('session_schedules', {
   id: text('id').primaryKey(),
-  sessionId: text('session_id')
-    .notNull()
-    .references(() => sessions.id, { onDelete: 'cascade' }),
   classId: text('class_id')
     .notNull()
     .references(() => classes.id, { onDelete: 'cascade' }),
+  lessonId: text('lesson_id')
+    .notNull()
+    .references(() => lessons.id, { onDelete: 'cascade' }),
+  sessionIndex: integer('session_index').notNull().default(1),
   semesterId: text('semester_id')
     .notNull()
     .references(() => semesters.id, { onDelete: 'cascade' }),
@@ -206,7 +190,5 @@ export type Class = typeof classes.$inferSelect
 export type NewClass = typeof classes.$inferInsert
 export type Lesson = typeof lessons.$inferSelect
 export type NewLesson = typeof lessons.$inferInsert
-export type Session = typeof sessions.$inferSelect
-export type NewSession = typeof sessions.$inferInsert
 export type SessionSchedule = typeof sessionSchedules.$inferSelect
 export type NewSessionSchedule = typeof sessionSchedules.$inferInsert
