@@ -1,2 +1,80 @@
 @import "tailwindcss";
 @import "@heroui/styles";
+@import "react-calendar/dist/Calendar.css";
+
+/* Custom React Calendar Theme matching App Shell */
+.custom-calendar.react-calendar {
+  width: 100%;
+  border: none;
+  font-family: inherit;
+  background: transparent;
+}
+
+.custom-calendar .react-calendar__navigation {
+  margin-bottom: 1.25rem;
+  height: 2.75rem;
+}
+
+.custom-calendar .react-calendar__navigation button {
+  font-weight: 700;
+  font-size: 0.9375rem;
+  border-radius: 0.75rem;
+  transition: all 0.2s ease;
+  color: #171717;
+  padding: 0.25rem 0.5rem;
+}
+
+.custom-calendar .react-calendar__navigation button:enabled:hover,
+.custom-calendar .react-calendar__navigation button:enabled:focus {
+  background-color: #f3f4f6;
+}
+
+.custom-calendar .react-calendar__month-view__weekdays {
+  text-transform: uppercase;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #9ca3af;
+  margin-bottom: 0.5rem;
+  text-align: center;
+}
+
+.custom-calendar .react-calendar__month-view__weekdays abbr {
+  text-decoration: none;
+}
+
+.custom-calendar .react-calendar__tile {
+  padding: 0.5rem 0.25rem;
+  border-radius: 1rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: all 0.15s ease-in-out;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 4.5rem;
+  position: relative;
+}
+
+.custom-calendar .react-calendar__tile:enabled:hover {
+  background-color: #f4f4f5;
+}
+
+.custom-calendar .react-calendar__tile--now {
+  background-color: #fafafa;
+  border: 1px dashed #d4d4d8;
+}
+
+.custom-calendar .react-calendar__tile--active,
+.custom-calendar .react-calendar__tile--active:enabled:hover,
+.custom-calendar .react-calendar__tile--active:enabled:focus {
+  background-color: #171717 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.15);
+}
+
+.custom-calendar .react-calendar__month-view__days__day--neighboringMonth {
+  color: #d4d4d8;
+}

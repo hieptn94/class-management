@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Card, Button, Input, TextField, Label, FieldError } from '@heroui/react'
 import { useForm } from '@tanstack/react-form'
-import { Subject } from '../../../../preload'
+import { Subject, LessonItem, TemplateSessionItem } from '../../../../preload'
 import { subjectSchema } from '../schemas/education'
 
 export const SubjectsPage: React.FC = () => {
@@ -10,6 +10,18 @@ export const SubjectsPage: React.FC = () => {
   const [showAddForm, setShowAddForm] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  // Lesson Management Modal State
+  const [selectedSubjectForLessons, setSelectedSubjectForLessons] = useState<Subject | null>(null)
+  const [subjectLessons, setSubjectLessons] = useState<LessonItem[]>([])
+  const [subjectTemplateSessions, setSubjectTemplateSessions] = useState<TemplateSessionItem[]>([])
+  const [isLoadingLessons, setIsLoadingLessons] = useState(false)
+  const [lessonFormTitle, setLessonFormTitle] = useState('')
+  const [lessonFormType, setLessonFormType] = useState<'theory' | 'practice' | 'exam'>('theory')
+  const [lessonFormSessionCount, setLessonFormSessionCount] = useState<number>(1)
+  const [lessonFormDescription, setLessonFormDescription] = useState('')
+  const [isSubmittingLesson, setIsSubmittingLesson] = useState(false)
+  const [lessonError, setLessonError] = useState<string | null>(null)
 
   const loadSubjects = async (): Promise<void> => {
     try {
@@ -28,6 +40,84 @@ export const SubjectsPage: React.FC = () => {
   useEffect(() => {
     loadSubjects()
   }, [])
+
+  const loadLessonsForSubject = async (subjectId: string): Promise<void> => {
+    try {
+      setIsLoadingLessons(true)
+      const [lessonsRes, sessionsRes] = await Promise.all([
+        window.api.lessons.list({ subjectId }),
+        window.api.sessions.listBySubject({ subjectId })
+      ])
+      if (lessonsRes.success) {
+        setSubjectLessons(lessonsRes.lessons)
+      }
+      if (sessionsRes.success) {
+        setSubjectTemplateSessions(sessionsRes.sessions)
+      }
+    } catch (err) {
+      console.error('Lỗi tải bài học môn học:', err)
+    } finally {
+      setIsLoadingLessons(false)
+    }
+  }
+
+  const openLessonModal = (subject: Subject): void => {
+    setSelectedSubjectForLessons(subject)
+    setLessonFormTitle('')
+    setLessonFormType('theory')
+    setLessonFormSessionCount(1)
+    setLessonFormDescription('')
+    setLessonError(null)
+    loadLessonsForSubject(subject.id)
+  }
+
+  const handleCreateLesson = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!selectedSubjectForLessons) return
+    if (!lessonFormTitle.trim()) {
+      setLessonError('Vui lòng nhập tên bài học.')
+      return
+    }
+    const count = Math.max(1, Number(lessonFormSessionCount) || 1)
+
+    setIsSubmittingLesson(true)
+    setLessonError(null)
+    try {
+      const res = await window.api.lessons.create({
+        subjectId: selectedSubjectForLessons.id,
+        title: lessonFormTitle.trim(),
+        type: lessonFormType,
+        sessionCount: count,
+        description: lessonFormDescription.trim() || undefined
+      })
+
+      if (res.success) {
+        setLessonFormTitle('')
+        setLessonFormDescription('')
+        setLessonFormSessionCount(1)
+        await loadLessonsForSubject(selectedSubjectForLessons.id)
+        setStatusMessage({
+          type: 'success',
+          text: `Đã thêm bài học "${lessonFormTitle.trim()}" (${count} buổi dạy) thành công!`
+        })
+      } else {
+        setLessonError(res.error || 'Có lỗi xảy ra khi tạo bài học.')
+      }
+    } finally {
+      setIsSubmittingLesson(false)
+    }
+  }
+
+  const handleDeleteLesson = async (lessonId: string, title: string): Promise<void> => {
+    if (!selectedSubjectForLessons) return
+    if (confirm(`Bạn có chắc muốn xóa bài học "${title}" và các buổi dạy mẫu của bài này?`)) {
+      const res = await window.api.lessons.delete({ id: lessonId })
+      if (res.success) {
+        await loadLessonsForSubject(selectedSubjectForLessons.id)
+        setStatusMessage({ type: 'success', text: `Đã xóa bài học "${title}".` })
+      }
+    }
+  }
 
   const form = useForm({
     defaultValues: {
@@ -80,15 +170,38 @@ export const SubjectsPage: React.FC = () => {
       s.code.toLowerCase().includes(searchQuery.toLowerCase())
   )
 
+  const getLessonTypeBadge = (type: 'theory' | 'practice' | 'exam') => {
+    switch (type) {
+      case 'theory':
+        return (
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+            📘 Lý thuyết
+          </span>
+        )
+      case 'practice':
+        return (
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+            💻 Thực hành
+          </span>
+        )
+      case 'exam':
+        return (
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+            📝 Kiểm tra
+          </span>
+        )
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto">
       {/* Header & Actions */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Môn học</h1>
+            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Môn học & Bài học</h1>
             <p className="text-sm text-default-500">
-              Danh mục các môn học độc lập và tái sử dụng qua các kỳ ({subjectsList.length} môn)
+              Quản lý danh mục môn học, cấu trúc bài học (lý thuyết/thực hành/kiểm tra) và các buổi dạy mẫu ({subjectsList.length} môn)
             </p>
           </div>
 
@@ -145,7 +258,7 @@ export const SubjectsPage: React.FC = () => {
               <div>
                 <h3 className="font-bold text-base text-foreground">Tạo Môn Học Mới</h3>
                 <p className="text-xs text-default-500">
-                  Nhập mã môn và tên môn học chuẩn để đưa vào khung chương trình hoặc mở lớp.
+                  Nhập mã môn và tên môn học chuẩn để đưa vào khung chương trình hoặc thiết kế danh mục bài học.
                 </p>
               </div>
 
@@ -333,14 +446,241 @@ export const SubjectsPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-default-100 text-xs text-default-500">
-                <span className="font-medium">{subject.periods} buổi dự kiến</span>
-                <span className="text-[11px] text-default-400">Tái sử dụng</span>
+              <div className="flex flex-col gap-2 pt-3 border-t border-default-100">
+                <div className="flex items-center justify-between text-xs text-default-500">
+                  <span className="font-medium">{subject.periods} buổi dự kiến</span>
+                  <span className="text-[11px] text-default-400">Tái sử dụng</span>
+                </div>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full text-xs font-semibold h-8 bg-default-50 hover:bg-default-100 border-default-200 text-foreground w-full flex items-center justify-center gap-1.5"
+                  onPress={() => openLessonModal(subject)}
+                >
+                  <span>📚 Quản lý bài học</span>
+                </Button>
               </div>
             </Card>
           ))
         )}
       </div>
+
+      {/* Lesson / Syllabus Management Modal */}
+      {selectedSubjectForLessons && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="w-full max-w-3xl max-h-[90vh] rounded-3xl bg-white p-6 shadow-2xl border border-default-200 flex flex-col gap-4 overflow-hidden">
+            {/* Header */}
+            <div className="flex items-start justify-between pb-3 border-b border-default-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-full bg-neutral-900 text-white">
+                    {selectedSubjectForLessons.code}
+                  </span>
+                  <h2 className="text-lg font-bold text-foreground">
+                    Giáo trình bài học: {selectedSubjectForLessons.name}
+                  </h2>
+                </div>
+                <p className="text-xs text-default-500 mt-1">
+                  Mỗi bài học có loại (Lý thuyết / Thực hành / Kiểm tra) và ít nhất 1 buổi dạy. Các buổi dạy mẫu sẽ được tạo tự động để xếp lịch.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSubjectForLessons(null)}
+                className="text-default-400 hover:text-foreground text-sm font-bold p-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Content: Form to add lesson + List of lessons */}
+            <div className="flex-1 overflow-y-auto flex flex-col gap-5 pr-1">
+              {/* Add Lesson Form */}
+              <div className="p-4 rounded-2xl bg-default-50 border border-default-200/80 flex flex-col gap-3">
+                <h4 className="font-bold text-xs text-foreground uppercase tracking-wider">
+                  + Thêm bài học mới
+                </h4>
+
+                <form onSubmit={handleCreateLesson} className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-6">
+                      <TextField isRequired fullWidth name="lessonTitle">
+                        <Label>Tên bài học</Label>
+                        <Input
+                          placeholder="Ví dụ: Giới thiệu cú pháp ES6 & DOM..."
+                          value={lessonFormTitle}
+                          onChange={(e) => setLessonFormTitle(e.target.value)}
+                        />
+                      </TextField>
+                    </div>
+
+                    <div className="sm:col-span-3 flex flex-col gap-1.5">
+                      <Label>Loại bài học</Label>
+                      <select
+                        className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                        value={lessonFormType}
+                        onChange={(e) =>
+                          setLessonFormType(e.target.value as 'theory' | 'practice' | 'exam')
+                        }
+                      >
+                        <option value="theory">📘 Lý thuyết</option>
+                        <option value="practice">💻 Thực hành</option>
+                        <option value="exam">📝 Kiểm tra</option>
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <TextField isRequired fullWidth name="sessionCount">
+                        <Label>Số buổi dạy</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={String(lessonFormSessionCount)}
+                          onChange={(e) =>
+                            setLessonFormSessionCount(Math.max(1, Number(e.target.value) || 1))
+                          }
+                        />
+                      </TextField>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div className="sm:col-span-9">
+                      <TextField fullWidth name="lessonDesc">
+                        <Label>Mô tả mục tiêu / nội dung tóm tắt (tuỳ chọn)</Label>
+                        <Input
+                          placeholder="Nội dung chính hoặc yêu cầu chuẩn bị..."
+                          value={lessonFormDescription}
+                          onChange={(e) => setLessonFormDescription(e.target.value)}
+                        />
+                      </TextField>
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        type="submit"
+                        className="w-full rounded-full bg-black text-white hover:bg-neutral-800 text-xs font-semibold h-9"
+                        isPending={isSubmittingLesson}
+                      >
+                        Thêm bài học
+                      </Button>
+                    </div>
+                  </div>
+
+                  {lessonError && (
+                    <p className="text-xs text-danger-600 font-medium">{lessonError}</p>
+                  )}
+                </form>
+              </div>
+
+              {/* Lessons & Template Sessions List */}
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-xs text-foreground uppercase tracking-wider">
+                    Danh sách bài học & Buổi dạy mẫu ({subjectLessons.length} bài • {subjectTemplateSessions.length} buổi mẫu)
+                  </h4>
+                </div>
+
+                {isLoadingLessons ? (
+                  <div className="p-8 text-center text-default-400 text-xs animate-pulse">
+                    Đang tải danh sách bài học...
+                  </div>
+                ) : subjectLessons.length === 0 ? (
+                  <div className="p-8 text-center rounded-2xl border border-dashed border-default-200 text-default-400 text-xs">
+                    Môn học này chưa có bài học nào. Hãy thêm bài học đầu tiên ở form trên!
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {subjectLessons.map((lesson) => {
+                      const lessonSessions = subjectTemplateSessions.filter(
+                        (ts) => ts.lessonId === lesson.id
+                      )
+
+                      return (
+                        <div
+                          key={lesson.id}
+                          className="p-3.5 rounded-2xl border border-default-200 bg-white flex flex-col gap-2 hover:border-default-300 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-extrabold size-6 rounded-lg bg-default-100 flex items-center justify-center text-foreground shrink-0">
+                                {lesson.order}
+                              </span>
+                              {getLessonTypeBadge(lesson.type)}
+                              <h5 className="font-bold text-sm text-foreground">
+                                {lesson.title}
+                              </h5>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-default-100 text-default-700">
+                                {lesson.sessionCount} buổi dạy
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLesson(lesson.id, lesson.title)}
+                                className="size-6 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                                title="Xóa bài học"
+                              >
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  strokeWidth={1.5}
+                                  stroke="currentColor"
+                                  className="size-3.5"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M6 18 18 6M6 6l12 12"
+                                  />
+                                </svg>
+                              </button>
+                            </div>
+                          </div>
+
+                          {lesson.description && (
+                            <p className="text-xs text-default-500 pl-8">{lesson.description}</p>
+                          )}
+
+                          {/* Template sessions pills */}
+                          <div className="pl-8 pt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] text-default-400 font-medium">Buổi mẫu:</span>
+                            {lessonSessions.map((ts) => (
+                              <span
+                                key={ts.id}
+                                className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-default-100/80 text-default-700 border border-default-200/50"
+                              >
+                                Buổi {ts.sessionIndex}/{lesson.sessionCount}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end pt-3 border-t border-default-100">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full"
+                onPress={() => setSelectedSubjectForLessons(null)}
+              >
+                Đóng
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

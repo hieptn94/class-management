@@ -92,6 +92,46 @@ const api = {
       ipcRenderer.invoke('enrollments:enroll-student', payload),
     updateStatus: (payload: { id: string; status: 'active' | 'paused' | 'completed' }): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke('enrollments:update-status', payload)
+  },
+
+  classes: {
+    list: (payload?: { semesterId?: string }): Promise<{ success: boolean; classes: any[]; error?: string }> =>
+      ipcRenderer.invoke('classes:list', payload),
+    create: (payload: any): Promise<{ success: boolean; class?: any; error?: string }> =>
+      ipcRenderer.invoke('classes:create', payload),
+    delete: (payload: { id: string }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke('classes:delete', payload)
+  },
+
+  lessons: {
+    list: (payload: { subjectId: string }): Promise<{ success: boolean; lessons: any[]; error?: string }> =>
+      ipcRenderer.invoke('lessons:list', payload),
+    create: (payload: any): Promise<{ success: boolean; lesson?: any; error?: string }> =>
+      ipcRenderer.invoke('lessons:create', payload),
+    delete: (payload: { id: string }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke('lessons:delete', payload)
+  },
+
+  sessions: {
+    listBySubject: (payload: { subjectId: string }): Promise<{ success: boolean; sessions: any[]; error?: string }> =>
+      ipcRenderer.invoke('sessions:listBySubject', payload)
+  },
+
+  schedules: {
+    list: (payload?: {
+      semesterId?: string
+      classId?: string
+      startDate?: string
+      endDate?: string
+      date?: string
+    }): Promise<{ success: boolean; schedules: any[]; error?: string }> =>
+      ipcRenderer.invoke('schedules:list', payload),
+    create: (payload: any): Promise<{ success: boolean; schedule?: any; error?: string }> =>
+      ipcRenderer.invoke('schedules:create', payload),
+    update: (payload: any): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke('schedules:update', payload),
+    delete: (payload: { id: string }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke('schedules:delete', payload)
   }
 }
 

@@ -5,6 +5,7 @@ import { initDatabase } from './db'
 import { registerAuthIpcHandlers } from './ipc/auth'
 import { registerStudentsIpcHandlers } from './ipc/students'
 import { registerEducationIpcHandlers } from './ipc/education'
+import { registerClassesAndSessionsIpcHandlers } from './ipc/classesAndSessions'
 
 function createWindow(): void {
   const preloadPath = existsSync(join(__dirname, '../preload/index.mjs'))
@@ -52,6 +53,9 @@ app.whenReady().then(() => {
 
   // Register Education IPC handlers (Semesters, Subjects, Curricula, Enrollments)
   registerEducationIpcHandlers()
+
+  // Register Classes and Sessions IPC handlers
+  registerClassesAndSessionsIpcHandlers()
 
   createWindow()
 

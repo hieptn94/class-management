@@ -1,82 +1,180 @@
-import React, { useState } from 'react'
-import { Card, Button, Input } from '@heroui/react'
-
-interface ClassItem {
-  id: string
-  name: string
-  code: string
-  schedule: string
-  studentsCount: number
-  color: string
-  updatedAtText: string
-  tag: string
-}
-
-const mockClasses: ClassItem[] = [
-  {
-    id: '1',
-    name: 'Toán Học 12 - Luyện Thi Đại Học',
-    code: 'MATH12-01',
-    schedule: 'Thứ 2, 4, 6 (18:00 - 20:00)',
-    studentsCount: 28,
-    color: 'from-blue-600 to-indigo-700',
-    updatedAtText: 'Chỉnh sửa 2 giờ trước',
-    tag: 'Đang hoạt động'
-  },
-  {
-    id: '2',
-    name: 'Vật Lý 11 - Nâng Cao Chuyên Sâu',
-    code: 'PHYS11-02',
-    schedule: 'Thứ 3, 5, 7 (19:30 - 21:00)',
-    studentsCount: 22,
-    color: 'from-emerald-600 to-teal-700',
-    updatedAtText: 'Chỉnh sửa hôm qua',
-    tag: 'Đang hoạt động'
-  },
-  {
-    id: '3',
-    name: 'Tiếng Anh Giao Tiếp & IELTS',
-    code: 'ENG-IELTS',
-    schedule: 'Thứ 7, CN (08:30 - 10:30)',
-    studentsCount: 16,
-    color: 'from-rose-500 to-pink-600',
-    updatedAtText: 'Chỉnh sửa 3 ngày trước',
-    tag: 'Sắp khai giảng'
-  },
-  {
-    id: '4',
-    name: 'Hóa Học 10 - Ôn Tập & Bài Tập',
-    code: 'CHEM10-01',
-    schedule: 'Thứ 3, 6 (17:30 - 19:00)',
-    studentsCount: 19,
-    color: 'from-amber-500 to-orange-600',
-    updatedAtText: 'Chỉnh sửa 5 ngày trước',
-    tag: 'Đang hoạt động'
-  }
-]
+import React, { useState, useEffect } from 'react'
+import { Card, Button, Input, TextField, Label } from '@heroui/react'
+import { useNavigate } from '@tanstack/react-router'
+import { ClassItem, Subject, Curriculum } from '../../../../preload'
+import { useSemester } from '../context/SemesterContext'
 
 export const ClassesPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'archived'>('overview')
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-  const [searchQuery, setSearchQuery] = useState('')
+  const { selectedSemesterId, selectedSemester, semesters } = useSemester()
+  const navigate = useNavigate()
 
-  const filteredClasses = mockClasses.filter(
+  const [classesList, setClassesList] = useState<ClassItem[]>([])
+  const [subjectsList, setSubjectsList] = useState<Subject[]>([])
+  const [curriculaList, setCurriculaList] = useState<Curriculum[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+
+  // Create Class Modal State
+  const [showAddClassModal, setShowAddClassModal] = useState(false)
+  const [newClassCode, setNewClassCode] = useState('')
+  const [newClassName, setNewClassName] = useState('')
+  const [newClassSemesterId, setNewClassSemesterId] = useState('')
+  const [newClassCurriculumId, setNewClassCurriculumId] = useState('')
+  const [newClassSubjectId, setNewClassSubjectId] = useState('')
+  const [newClassRoom, setNewClassRoom] = useState('')
+  const [newClassColor, setNewClassColor] = useState('blue')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const loadClassesAndMetadata = async (): Promise<void> => {
+    try {
+      setIsLoading(true)
+      const semesterFilter = selectedSemesterId !== 'all' ? selectedSemesterId : undefined
+      const [classRes, subRes, currRes] = await Promise.all([
+        window.api.classes.list({ semesterId: semesterFilter }),
+        window.api.subjects.list(),
+        window.api.curricula.list()
+      ])
+
+      if (classRes.success) {
+        setClassesList(classRes.classes)
+      }
+      if (subRes.success) {
+        setSubjectsList(subRes.subjects)
+        if (subRes.subjects.length > 0 && !newClassSubjectId) {
+          setNewClassSubjectId(subRes.subjects[0].id)
+        }
+      }
+      if (currRes.success) {
+        setCurriculaList(currRes.curricula)
+        if (currRes.curricula.length > 0 && !newClassCurriculumId) {
+          setNewClassCurriculumId(currRes.curricula[0].id)
+        }
+      }
+    } catch (err) {
+      console.error('Lỗi khi tải dữ liệu lớp học:', err)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadClassesAndMetadata()
+  }, [selectedSemesterId])
+
+  const openAddModal = (): void => {
+    setNewClassSemesterId(
+      selectedSemesterId !== 'all' ? selectedSemesterId : semesters[0]?.id || ''
+    )
+    if (subjectsList.length > 0 && !newClassSubjectId) {
+      setNewClassSubjectId(subjectsList[0].id)
+    }
+    if (curriculaList.length > 0 && !newClassCurriculumId) {
+      setNewClassCurriculumId(curriculaList[0].id)
+    }
+    setFormError(null)
+    setShowAddClassModal(true)
+  }
+
+  const handleCreateClass = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    setFormError(null)
+
+    if (!newClassCode.trim()) {
+      setFormError('Vui lòng nhập mã lớp.')
+      return
+    }
+    if (!newClassName.trim()) {
+      setFormError('Vui lòng nhập tên lớp.')
+      return
+    }
+    if (!newClassSemesterId) {
+      setFormError('Vui lòng chọn kỳ học.')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const res = await window.api.classes.create({
+        code: newClassCode.trim().toUpperCase(),
+        name: newClassName.trim(),
+        semesterId: newClassSemesterId,
+        curriculumId: newClassCurriculumId || undefined,
+        subjectId: newClassSubjectId || undefined,
+        room: newClassRoom.trim() || undefined,
+        color: newClassColor,
+        status: 'active'
+      })
+
+      if (res.success) {
+        setStatusMessage({
+          type: 'success',
+          text: `Đã tạo lớp học "${newClassName.trim()}" thành công!`
+        })
+        setShowAddClassModal(false)
+        setNewClassCode('')
+        setNewClassName('')
+        setNewClassRoom('')
+        await loadClassesAndMetadata()
+      } else {
+        setFormError(res.error || 'Có lỗi xảy ra khi tạo lớp học.')
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleDeleteClass = async (id: string, name: string): Promise<void> => {
+    if (confirm(`Bạn có chắc muốn xóa lớp học "${name}" và toàn bộ lịch học của lớp này?`)) {
+      const res = await window.api.classes.delete({ id })
+      if (res.success) {
+        setStatusMessage({ type: 'success', text: `Đã xóa lớp "${name}".` })
+        await loadClassesAndMetadata()
+      }
+    }
+  }
+
+  const filteredClasses = classesList.filter(
     (c) =>
       c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.code.toLowerCase().includes(searchQuery.toLowerCase())
+      c.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (c.curriculumName && c.curriculumName.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      (c.subjectName && c.subjectName.toLowerCase().includes(searchQuery.toLowerCase()))
   )
 
+  const getColorGradient = (color?: string | null): string => {
+    switch (color) {
+      case 'emerald':
+        return 'from-emerald-600 to-teal-700'
+      case 'purple':
+        return 'from-purple-600 to-indigo-700'
+      case 'amber':
+        return 'from-amber-500 to-orange-600'
+      case 'rose':
+        return 'from-rose-500 to-pink-600'
+      default:
+        return 'from-blue-600 to-indigo-700'
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
-      {/* Top Header & Toolbar Area matching reference UI */}
-      <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 max-w-7xl mx-auto">
+      {/* Top Header & Toolbar Area */}
+      <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-              Lớp học
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Lớp học</h1>
+              {selectedSemester && (
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-default-100 text-default-800">
+                  {selectedSemester.name}
+                </span>
+              )}
+            </div>
             <p className="text-sm text-default-500">
-              Quản lý danh sách các lớp học và khóa đào tạo
+              Quản lý danh sách các lớp học gắn với kỳ học và chương trình đào tạo ({classesList.length} lớp học)
             </p>
           </div>
 
@@ -99,23 +197,24 @@ export const ClassesPage: React.FC = () => {
                 onClick={() => setViewMode('grid')}
                 className={`p-1.5 rounded-lg transition-colors ${
                   viewMode === 'grid'
-                    ? 'bg-white shadow-xs text-foreground font-semibold'
+                    ? 'bg-white text-foreground shadow-xs'
                     : 'text-default-500 hover:text-foreground'
                 }`}
                 title="Dạng lưới"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
                   fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={1.5}
                   stroke="currentColor"
-                  strokeWidth="2"
                   className="size-4"
                 >
-                  <rect width="7" height="7" x="3" y="3" rx="1" />
-                  <rect width="7" height="7" x="14" y="3" rx="1" />
-                  <rect width="7" height="7" x="14" y="14" rx="1" />
-                  <rect width="7" height="7" x="3" y="14" rx="1" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z"
+                  />
                 </svg>
               </button>
               <button
@@ -123,131 +222,417 @@ export const ClassesPage: React.FC = () => {
                 onClick={() => setViewMode('list')}
                 className={`p-1.5 rounded-lg transition-colors ${
                   viewMode === 'list'
-                    ? 'bg-white shadow-xs text-foreground font-semibold'
+                    ? 'bg-white text-foreground shadow-xs'
                     : 'text-default-500 hover:text-foreground'
                 }`}
                 title="Dạng danh sách"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
                   fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={1.5}
                   stroke="currentColor"
-                  strokeWidth="2"
                   className="size-4"
                 >
-                  <line x1="8" x2="21" y1="6" y2="6" />
-                  <line x1="8" x2="21" y1="12" y2="12" />
-                  <line x1="8" x2="21" y1="18" y2="18" />
-                  <line x1="3" x2="3.01" y1="6" y2="6" />
-                  <line x1="3" x2="3.01" y1="12" y2="12" />
-                  <line x1="3" x2="3.01" y1="18" y2="18" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"
+                  />
                 </svg>
               </button>
             </div>
 
-            {/* Primary Action Button (Flodesk pill style) */}
+            {/* Create Class Action Button */}
             <Button
               variant="primary"
               className="rounded-full px-5 font-semibold text-xs h-9 bg-black text-white hover:bg-neutral-800"
+              onPress={openAddModal}
             >
-              + Tạo lớp học
+              + Tạo lớp học mới
             </Button>
           </div>
         </div>
 
-        {/* Filter Pills: Overview vs Folders / Archived */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === 'overview'
-                ? 'bg-default-200/80 text-foreground shadow-xs'
-                : 'text-default-500 hover:text-foreground hover:bg-default-100'
+        {/* Status notification */}
+        {statusMessage && (
+          <div
+            className={`p-3 rounded-2xl text-xs font-medium flex items-center justify-between border ${
+              statusMessage.type === 'success'
+                ? 'bg-success-50/80 text-success-800 border-success-200'
+                : 'bg-danger-50/80 text-danger-800 border-danger-200'
             }`}
           >
-            Tổng quan
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('archived')}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === 'archived'
-                ? 'bg-default-200/80 text-foreground shadow-xs'
-                : 'text-default-500 hover:text-foreground hover:bg-default-100'
-            }`}
-          >
-            Lưu trữ
-          </button>
-        </div>
+            <span>{statusMessage.text}</span>
+            <button
+              type="button"
+              onClick={() => setStatusMessage(null)}
+              className="text-default-400 hover:text-foreground text-xs font-bold px-2"
+            >
+              ✕
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Classes Grid View matching the reference card design */}
-      {viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      {/* Main Classes Content */}
+      {isLoading ? (
+        <div className="p-12 text-center text-default-400 text-sm animate-pulse">
+          Đang tải dữ liệu lớp học...
+        </div>
+      ) : filteredClasses.length === 0 ? (
+        <Card className="rounded-3xl border border-default-200/70 p-16 flex flex-col items-center justify-center text-center gap-3 bg-white">
+          <div className="size-12 rounded-full bg-default-100 flex items-center justify-center text-default-400">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1.5}
+              stroke="currentColor"
+              className="size-6"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5"
+              />
+            </svg>
+          </div>
+          <h3 className="font-bold text-base text-foreground">Chưa có lớp học nào</h3>
+          <p className="text-xs text-default-500 max-w-sm">
+            Tạo lớp học mới gắn với kỳ học và chương trình đào tạo để bắt đầu xếp lịch giảng dạy trên Calendar.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="rounded-full mt-2"
+            onPress={openAddModal}
+          >
+            + Tạo lớp học đầu tiên
+          </Button>
+        </Card>
+      ) : viewMode === 'grid' ? (
+        /* GRID VIEW */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredClasses.map((item) => (
             <Card
               key={item.id}
-              className="group relative flex flex-col overflow-hidden rounded-3xl border border-default-200/70 bg-white transition-all duration-200 hover:-translate-y-1 hover:shadow-lg"
+              className="group overflow-hidden rounded-3xl border border-default-200/70 bg-white transition-all hover:border-default-300 hover:shadow-sm flex flex-col justify-between"
             >
-              {/* Card Banner Preview */}
+              {/* Colored Card Banner */}
               <div
-                className={`h-48 w-full bg-linear-to-br ${item.color} p-5 flex flex-col justify-between text-white relative`}
+                className={`h-24 bg-gradient-to-r ${getColorGradient(
+                  item.color
+                )} p-4 flex flex-col justify-between text-white relative`}
               >
-                <div className="flex justify-between items-start">
-                  <span className="rounded-full bg-white/20 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-medium tracking-wide">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20 backdrop-blur-xs">
                     {item.code}
                   </span>
-                  <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10px] font-semibold">
-                    {item.tag}
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/20">
+                    {item.status === 'active' ? 'Đang mở' : 'Hoàn thành'}
                   </span>
                 </div>
-
-                <div>
-                  <h3 className="font-extrabold text-lg leading-tight line-clamp-2 drop-shadow-xs">
-                    {item.name}
-                  </h3>
+                <div className="flex flex-col overflow-hidden">
+                  {item.curriculumName ? (
+                    <span className="text-[11px] font-semibold opacity-95 truncate">
+                      Lộ trình: {item.curriculumName} ({item.curriculumCode})
+                    </span>
+                  ) : item.subjectName ? (
+                    <span className="text-[11px] font-medium opacity-90 truncate">
+                      Môn: {item.subjectName} ({item.subjectPeriods || 30} buổi)
+                    </span>
+                  ) : (
+                    <span className="text-[11px] opacity-80">Lớp học độc lập</span>
+                  )}
                 </div>
               </div>
 
-              {/* Card Bottom Details */}
-              <Card.Content className="flex flex-col gap-2 p-5 bg-white">
-                <div className="flex items-center justify-between text-xs text-default-500">
-                  <span className="font-medium text-foreground">{item.studentsCount} học viên</span>
-                  <span>{item.updatedAtText}</span>
+              {/* Body */}
+              <div className="p-5 flex flex-col gap-3 flex-1 justify-between">
+                <div>
+                  <h3 className="font-bold text-base text-foreground tracking-tight group-hover:text-primary transition-colors line-clamp-1">
+                    {item.name}
+                  </h3>
+
+                  <div className="flex flex-col gap-1.5 mt-2 text-xs text-default-500">
+                    <div className="flex items-center gap-2">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.5}
+                        stroke="currentColor"
+                        className="size-4 shrink-0 text-default-400"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+                        />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"
+                        />
+                      </svg>
+                      <span>{item.room || 'Chưa xếp phòng'}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.5}
+                        stroke="currentColor"
+                        className="size-4 shrink-0 text-default-400"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
+                        />
+                      </svg>
+                      <span>Kỳ học: <strong className="text-foreground">{item.semesterName || 'Mặc định'}</strong></span>
+                    </div>
+                  </div>
                 </div>
-                <p className="text-xs text-default-400 truncate">{item.schedule}</p>
-              </Card.Content>
+
+                {/* Footer Actions */}
+                <div className="flex items-center justify-between pt-3 border-t border-default-100">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full text-xs h-7 px-3 font-medium"
+                    onPress={() => navigate({ to: '/calendar' })}
+                  >
+                    Xem trên Lịch
+                  </Button>
+
+                  <button
+                    type="button"
+                    title="Xóa lớp học"
+                    onClick={() => handleDeleteClass(item.id, item.name)}
+                    className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      strokeWidth={1.5}
+                      stroke="currentColor"
+                      className="size-4"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M6 18 18 6M6 6l12 12"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
             </Card>
           ))}
         </div>
       ) : (
-        /* List View */
-        <div className="flex flex-col gap-3">
-          {filteredClasses.map((item) => (
-            <Card
-              key={item.id}
-              className="flex flex-row items-center justify-between p-4 rounded-2xl border border-default-200/70 bg-white hover:bg-default-50 transition-colors"
-            >
-              <div className="flex items-center gap-4">
-                <div
-                  className={`size-10 rounded-xl bg-linear-to-br ${item.color} shrink-0`}
-                />
-                <div>
-                  <h3 className="font-bold text-sm text-foreground">{item.name}</h3>
-                  <p className="text-xs text-default-500">{item.code} • {item.schedule}</p>
+        /* LIST VIEW */
+        <Card className="rounded-3xl border border-default-200/70 overflow-hidden bg-white shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-default-50/70 border-b border-default-200/70 text-default-500 uppercase tracking-wider font-semibold">
+                <tr>
+                  <th className="px-6 py-3.5 w-16">STT</th>
+                  <th className="px-6 py-3.5">Mã & Tên lớp</th>
+                  <th className="px-6 py-3.5">Chương trình học</th>
+                  <th className="px-6 py-3.5">Kỳ học</th>
+                  <th className="px-6 py-3.5">Phòng học</th>
+                  <th className="px-6 py-3.5 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-default-100">
+                {filteredClasses.map((item, index) => (
+                  <tr key={item.id} className="hover:bg-default-50/60 transition-colors">
+                    <td className="px-6 py-4 text-default-400 font-mono">{index + 1}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-sm text-foreground">{item.name}</span>
+                        <span className="font-mono text-[11px] text-default-500">{item.code}</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      {item.curriculumName ? (
+                        <div className="flex flex-col">
+                          <span className="font-medium text-foreground">{item.curriculumName}</span>
+                          <span className="text-[11px] text-default-400 font-mono">{item.curriculumCode}</span>
+                        </div>
+                      ) : item.subjectName ? (
+                        <span className="text-default-700">{item.subjectName}</span>
+                      ) : (
+                        <span className="text-default-400 italic">Không theo khung</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-default-600 font-medium">{item.semesterName}</td>
+                    <td className="px-6 py-4 text-default-600">{item.room || '—'}</td>
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full text-xs h-7 px-3"
+                          onPress={() => navigate({ to: '/calendar' })}
+                        >
+                          Lịch học
+                        </Button>
+                        <button
+                          type="button"
+                          title="Xóa lớp học"
+                          onClick={() => handleDeleteClass(item.id, item.name)}
+                          className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            strokeWidth={1.5}
+                            stroke="currentColor"
+                            className="size-4"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M6 18 18 6M6 6l12 12"
+                            />
+                          </svg>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Modal: Create Class */}
+      {showAddClassModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl border border-default-200">
+            <h3 className="text-lg font-bold text-foreground">Tạo Lớp Học Mới</h3>
+            <p className="text-xs text-default-500 mb-4">
+              Gán lớp học vào kỳ học và khung chương trình đào tạo để quản lý buổi học và điểm danh.
+            </p>
+
+            <form onSubmit={handleCreateClass} className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <TextField isRequired fullWidth name="code">
+                  <Label>Mã lớp học</Label>
+                  <Input
+                    placeholder="VD: FE-K01, NODE-K02"
+                    value={newClassCode}
+                    onChange={(e) => setNewClassCode(e.target.value)}
+                    autoFocus
+                  />
+                </TextField>
+
+                <TextField isRequired fullWidth name="name">
+                  <Label>Tên lớp học</Label>
+                  <Input
+                    placeholder="VD: Lớp Frontend Chuyên Nghiệp K01"
+                    value={newClassName}
+                    onChange={(e) => setNewClassName(e.target.value)}
+                  />
+                </TextField>
+              </div>
+
+              {/* Semester Selection */}
+              <div className="flex flex-col gap-1.5">
+                <Label>Kỳ học áp dụng</Label>
+                <select
+                  className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                  value={newClassSemesterId}
+                  onChange={(e) => setNewClassSemesterId(e.target.value)}
+                >
+                  {semesters.map((sem) => (
+                    <option key={sem.id} value={sem.id}>
+                      {sem.name} {sem.year ? `(${sem.year})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Curriculum Selection */}
+              <div className="flex flex-col gap-1.5">
+                <Label>Khung chương trình đào tạo (Lộ trình)</Label>
+                <select
+                  className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                  value={newClassCurriculumId}
+                  onChange={(e) => setNewClassCurriculumId(e.target.value)}
+                >
+                  <option value="">-- Không theo khung (Lớp tự do) --</option>
+                  {curriculaList.map((curr) => (
+                    <option key={curr.id} value={curr.id}>
+                      [{curr.code}] {curr.name} ({curr.stagesCount} giai đoạn)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Room and Color */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <TextField fullWidth name="room">
+                  <Label>Phòng học mặc định</Label>
+                  <Input
+                    placeholder="VD: Phòng 201, Lab 01"
+                    value={newClassRoom}
+                    onChange={(e) => setNewClassRoom(e.target.value)}
+                  />
+                </TextField>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Màu nhận diện</Label>
+                  <select
+                    className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                    value={newClassColor}
+                    onChange={(e) => setNewClassColor(e.target.value)}
+                  >
+                    <option value="blue">Xanh dương (Blue)</option>
+                    <option value="emerald">Xanh lá (Emerald)</option>
+                    <option value="purple">Tím (Purple)</option>
+                    <option value="amber">Cam vàng (Amber)</option>
+                    <option value="rose">Hồng đào (Rose)</option>
+                  </select>
                 </div>
               </div>
-              <div className="flex items-center gap-6 text-xs text-default-500">
-                <span className="font-semibold text-foreground">{item.studentsCount} học viên</span>
-                <span>{item.updatedAtText}</span>
-                <Button size="sm" variant="outline" className="rounded-full">
-                  Xem chi tiết
+
+              {formError && (
+                <p className="text-xs text-danger-600 font-medium">{formError}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  onPress={() => setShowAddClassModal(false)}
+                >
+                  Hủy
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  type="submit"
+                  className="rounded-full px-5 bg-black text-white hover:bg-neutral-800"
+                  isPending={isSubmitting}
+                >
+                  Lưu lớp học
                 </Button>
               </div>
-            </Card>
-          ))}
+            </form>
+          </div>
         </div>
       )}
     </div>
