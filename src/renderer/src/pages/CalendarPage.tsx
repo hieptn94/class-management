@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Button, Input, TextField, Label } from '@heroui/react'
+import { Button, Input, TextField, Label, ComboBox, ListBox } from '@heroui/react'
 import { useNavigate } from '@tanstack/react-router'
 import {
   SessionScheduleItem,
@@ -1371,43 +1371,65 @@ export const CalendarPage: React.FC = () => {
             </p>
 
             <form onSubmit={handleCreateSchedule} className="flex flex-col gap-4">
-              {/* Step 1: Semester Selection */}
-              <div className="flex flex-col gap-1.5">
+              {/* Step 1: Semester Selection (ComboBox) */}
+              <ComboBox
+                fullWidth
+                selectedKey={formSemesterId || null}
+                onSelectionChange={(key) => handleFormSemesterChange(key ? String(key) : '')}
+              >
                 <Label>1. Kỳ học áp dụng</Label>
-                <select
-                  className="h-9 w-full rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                  value={formSemesterId}
-                  onChange={(e) => handleFormSemesterChange(e.target.value)}
-                >
-                  {semesters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} {s.year ? `(${s.year})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <ComboBox.InputGroup>
+                  <Input placeholder="Tìm hoặc chọn kỳ học..." />
+                  <ComboBox.Trigger />
+                </ComboBox.InputGroup>
+                <ComboBox.Popover>
+                  <ListBox>
+                    {semesters.map((s) => (
+                      <ListBox.Item key={s.id} id={s.id} textValue={`${s.name} ${s.year ? `(${s.year})` : ''}`}>
+                        <span className="text-xs font-medium">
+                          {s.name} {s.year ? `(${s.year})` : ''}
+                        </span>
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </ComboBox.Popover>
+              </ComboBox>
 
-              {/* Step 2: Class Selection */}
-              <div className="flex flex-col gap-1.5">
-                <Label>2. Lớp học thực tế</Label>
-                {availableClassesInForm.length === 0 ? (
+              {/* Step 2: Class Selection (ComboBox) */}
+              {availableClassesInForm.length === 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label>2. Lớp học thực tế</Label>
                   <p className="text-xs text-danger-500">
                     Chưa có lớp học nào trong kỳ học này. Vui lòng vào trang "Lớp học" để tạo lớp trước!
                   </p>
-                ) : (
-                  <select
-                    className="h-9 w-full rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                    value={formClassId}
-                    onChange={(e) => handleFormClassChange(e.target.value)}
-                  >
-                    {availableClassesInForm.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        [{c.code}] {c.name} {c.room ? `• ${c.room}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+                </div>
+              ) : (
+                <ComboBox
+                  fullWidth
+                  selectedKey={formClassId || null}
+                  onSelectionChange={(key) => handleFormClassChange(key ? String(key) : '')}
+                >
+                  <Label>2. Lớp học thực tế</Label>
+                  <ComboBox.InputGroup>
+                    <Input placeholder="Tìm hoặc chọn lớp học..." />
+                    <ComboBox.Trigger />
+                  </ComboBox.InputGroup>
+                  <ComboBox.Popover>
+                    <ListBox>
+                      {availableClassesInForm.map((c) => (
+                        <ListBox.Item key={c.id} id={c.id} textValue={`[${c.code}] ${c.name} ${c.room || ''}`}>
+                          <div className="flex flex-col text-xs">
+                            <span className="font-semibold">[{c.code}] {c.name}</span>
+                            {c.room && <span className="text-[11px] text-neutral-500">Phòng: {c.room}</span>}
+                          </div>
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </ComboBox.Popover>
+                </ComboBox>
+              )}
 
               {/* Step 3: Class's Subject Info Banner */}
               {classesList.find((c) => c.id === formClassId) && (() => {
@@ -1432,47 +1454,62 @@ export const CalendarPage: React.FC = () => {
                 )
               })()}
 
-              {/* Step 4: Select Lesson & Session to Schedule */}
+              {/* Step 4: Select Lesson & Session to Schedule (ComboBox) */}
               <div className="flex flex-col gap-1.5">
-                <Label>3. Bài học & Buổi học trong giáo trình môn</Label>
                 {isLoadingLessons ? (
                   <p className="text-xs text-neutral-400 animate-pulse">
                     Đang tải danh mục bài học...
                   </p>
                 ) : availableLessons.length === 0 ? (
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                    Môn học này chưa có bài học nào trong giáo trình. Vui lòng vào trang{' '}
-                    <strong>Môn học</strong> để thêm bài học (Lý thuyết / Thực hành / Kiểm tra)
-                    trước khi xếp lịch!
-                  </div>
+                  <>
+                    <Label>3. Bài học & Buổi học trong giáo trình môn</Label>
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                      Môn học này chưa có bài học nào trong giáo trình. Vui lòng vào trang{' '}
+                      <strong>Môn học</strong> để thêm bài học (Lý thuyết / Thực hành / Kiểm tra)
+                      trước khi xếp lịch!
+                    </div>
+                  </>
                 ) : (
-                  <select
-                    className="h-9 w-full rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                    value={`${formLessonId}__${formSessionIndex}`}
-                    onChange={(e) => {
-                      const [lId, sIdx] = e.target.value.split('__')
-                      setFormLessonId(lId)
-                      setFormSessionIndex(Number(sIdx))
+                  <ComboBox
+                    fullWidth
+                    selectedKey={formLessonId ? `${formLessonId}__${formSessionIndex}` : null}
+                    onSelectionChange={(key) => {
+                      if (key) {
+                        const [lId, sIdx] = String(key).split('__')
+                        setFormLessonId(lId)
+                        setFormSessionIndex(Number(sIdx))
+                      }
                     }}
                   >
-                    {availableLessons.flatMap((l) =>
-                      Array.from({ length: l.sessionCount }, (_, i) => {
-                        const typeLabel =
-                          l.type === 'theory'
-                            ? '📘 Lý thuyết'
-                            : l.type === 'practice'
-                              ? '💻 Thực hành'
-                              : '📝 Kiểm tra'
+                    <Label>3. Bài học & Buổi học trong giáo trình môn</Label>
+                    <ComboBox.InputGroup>
+                      <Input placeholder="Tìm hoặc chọn bài học..." />
+                      <ComboBox.Trigger />
+                    </ComboBox.InputGroup>
+                    <ComboBox.Popover>
+                      <ListBox>
+                        {availableLessons.flatMap((l) =>
+                          Array.from({ length: l.sessionCount }, (_, i) => {
+                            const key = `${l.id}__${i + 1}`
+                            const typeLabel =
+                              l.type === 'theory'
+                                ? '📘 Lý thuyết'
+                                : l.type === 'practice'
+                                  ? '💻 Thực hành'
+                                  : '📝 Kiểm tra'
+                            const textVal = `[${typeLabel}] Bài ${l.order}: ${l.title} ${l.sessionCount > 1 ? `(Buổi ${i + 1}/${l.sessionCount})` : ''}`
 
-                        return (
-                          <option key={`${l.id}__${i + 1}`} value={`${l.id}__${i + 1}`}>
-                            [{typeLabel}] Bài {l.order}: {l.title}{' '}
-                            {l.sessionCount > 1 ? `(Buổi ${i + 1}/${l.sessionCount})` : ''}
-                          </option>
-                        )
-                      })
-                    )}
-                  </select>
+                            return (
+                              <ListBox.Item key={key} id={key} textValue={textVal}>
+                                <span className="text-xs">{textVal}</span>
+                                <ListBox.ItemIndicator />
+                              </ListBox.Item>
+                            )
+                          })
+                        )}
+                      </ListBox>
+                    </ComboBox.Popover>
+                  </ComboBox>
                 )}
               </div>
 

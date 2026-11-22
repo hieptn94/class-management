@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Card, Button, Input, TextField, Label } from '@heroui/react'
+import { Card, Button, Input, TextField, Label, ComboBox, ListBox } from '@heroui/react'
 import { useNavigate } from '@tanstack/react-router'
 import { ClassItem, Subject, Curriculum } from '../../../../preload'
 import { useSemester } from '../context/SemesterContext'
@@ -549,70 +549,103 @@ export const ClassesPage: React.FC = () => {
                 </TextField>
               </div>
 
-              {/* Semester Selection */}
-              <div className="flex flex-col gap-1.5">
+              {/* Semester Selection (ComboBox) */}
+              <ComboBox
+                fullWidth
+                selectedKey={newClassSemesterId || null}
+                onSelectionChange={(key) => setNewClassSemesterId(key ? String(key) : '')}
+              >
                 <Label>Kỳ học áp dụng</Label>
-                <select
-                  className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                  value={newClassSemesterId}
-                  onChange={(e) => setNewClassSemesterId(e.target.value)}
-                >
-                  {semesters.map((sem) => (
-                    <option key={sem.id} value={sem.id}>
-                      {sem.name} {sem.year ? `(${sem.year})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <ComboBox.InputGroup>
+                  <Input placeholder="Tìm hoặc chọn kỳ học..." />
+                  <ComboBox.Trigger />
+                </ComboBox.InputGroup>
+                <ComboBox.Popover>
+                  <ListBox>
+                    {semesters.map((sem) => (
+                      <ListBox.Item key={sem.id} id={sem.id} textValue={`${sem.name} ${sem.year ? `(${sem.year})` : ''}`}>
+                        <span className="text-xs font-medium">{sem.name} {sem.year ? `(${sem.year})` : ''}</span>
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </ComboBox.Popover>
+              </ComboBox>
 
-              {/* Subject Selection (Required) */}
-              <div className="flex flex-col gap-1.5">
-                <Label>Môn học triển khai (Bắt buộc)</Label>
-                {subjectsList.length === 0 ? (
+              {/* Subject Selection (Required ComboBox) */}
+              {subjectsList.length === 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label>Môn học triển khai (Bắt buộc)</Label>
                   <p className="text-xs text-danger-500">
                     Chưa có môn học nào. Vui lòng vào trang "Môn học" để tạo môn học trước!
                   </p>
-                ) : (
-                  <select
-                    className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                    value={newClassSubjectId}
-                    onChange={(e) => {
-                      const subId = e.target.value
-                      setNewClassSubjectId(subId)
-                      const found = subjectsList.find((s) => s.id === subId)
-                      if (found && !newClassCode) {
-                        setNewClassCode(`${found.code}-K01`)
-                      }
-                      if (found && !newClassName) {
-                        setNewClassName(`Lớp ${found.name} K01`)
-                      }
-                    }}
-                  >
-                    {subjectsList.map((sub) => (
-                      <option key={sub.id} value={sub.id}>
-                        [{sub.code}] {sub.name} ({sub.periods} buổi)
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              {/* Curriculum Selection */}
-              <div className="flex flex-col gap-1.5">
-                <Label>Đối tượng đào tạo (Lộ trình - tuỳ chọn)</Label>
-                <select
-                  className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                  value={newClassCurriculumId}
-                  onChange={(e) => setNewClassCurriculumId(e.target.value)}
+                </div>
+              ) : (
+                <ComboBox
+                  fullWidth
+                  selectedKey={newClassSubjectId || null}
+                  onSelectionChange={(key) => {
+                    const subId = key ? String(key) : ''
+                    setNewClassSubjectId(subId)
+                    const found = subjectsList.find((s) => s.id === subId)
+                    if (found && !newClassCode) {
+                      setNewClassCode(`${found.code}-K01`)
+                    }
+                    if (found && !newClassName) {
+                      setNewClassName(`Lớp ${found.name} K01`)
+                    }
+                  }}
                 >
-                  <option value="">-- Không theo đối tượng đào tạo (Lớp tự do) --</option>
-                  {curriculaList.map((curr) => (
-                    <option key={curr.id} value={curr.id}>
-                      [{curr.code}] {curr.name} ({curr.stagesCount} giai đoạn)
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <Label>Môn học triển khai (Bắt buộc)</Label>
+                  <ComboBox.InputGroup>
+                    <Input placeholder="Tìm hoặc chọn môn học..." />
+                    <ComboBox.Trigger />
+                  </ComboBox.InputGroup>
+                  <ComboBox.Popover>
+                    <ListBox>
+                      {subjectsList.map((sub) => (
+                        <ListBox.Item key={sub.id} id={sub.id} textValue={`[${sub.code}] ${sub.name} (${sub.periods} buổi)`}>
+                          <div className="flex flex-col text-xs">
+                            <span className="font-semibold">[{sub.code}] {sub.name}</span>
+                            <span className="text-[11px] text-neutral-500">{sub.periods} buổi học</span>
+                          </div>
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </ComboBox.Popover>
+                </ComboBox>
+              )}
+
+              {/* Curriculum Selection (ComboBox) */}
+              <ComboBox
+                fullWidth
+                selectedKey={newClassCurriculumId || 'none'}
+                onSelectionChange={(key) => setNewClassCurriculumId(key && key !== 'none' ? String(key) : '')}
+              >
+                <Label>Đối tượng đào tạo (Lộ trình - tuỳ chọn)</Label>
+                <ComboBox.InputGroup>
+                  <Input placeholder="Tìm hoặc chọn đối tượng đào tạo..." />
+                  <ComboBox.Trigger />
+                </ComboBox.InputGroup>
+                <ComboBox.Popover>
+                  <ListBox>
+                    <ListBox.Item key="none" id="none" textValue="-- Không theo đối tượng đào tạo (Lớp tự do) --">
+                      <span className="text-xs text-neutral-500 italic">-- Không theo đối tượng đào tạo (Lớp tự do) --</span>
+                      <ListBox.ItemIndicator />
+                    </ListBox.Item>
+                    {curriculaList.map((curr) => (
+                      <ListBox.Item key={curr.id} id={curr.id} textValue={`[${curr.code}] ${curr.name} (${curr.stagesCount} giai đoạn)`}>
+                        <div className="flex flex-col text-xs">
+                          <span className="font-semibold">[{curr.code}] {curr.name}</span>
+                          <span className="text-[11px] text-neutral-500">{curr.stagesCount} giai đoạn</span>
+                        </div>
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </ComboBox.Popover>
+              </ComboBox>
 
               {/* Room and Color */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

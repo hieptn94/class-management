@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Card, Button, Input, TextField, Label, FieldError } from '@heroui/react'
+import { Card, Button, Input, TextField, Label, FieldError, ComboBox, ListBox } from '@heroui/react'
 import { useForm } from '@tanstack/react-form'
 import { Curriculum, Subject, AssignedSubject } from '../../../../preload'
 import { curriculumSchema } from '../schemas/education'
@@ -558,17 +558,30 @@ export const CurriculaPage: React.FC = () => {
                                 ) : (
                                   <div className="flex flex-col sm:flex-row items-center gap-3">
                                     <div className="w-full sm:flex-1">
-                                      <select
-                                        className="w-full h-9 rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
-                                        value={selectedSubjectToAssign}
-                                        onChange={(e) => setSelectedSubjectToAssign(e.target.value)}
+                                      <ComboBox
+                                        fullWidth
+                                        aria-label="Chọn môn học để gán"
+                                        selectedKey={selectedSubjectToAssign || null}
+                                        onSelectionChange={(key) => setSelectedSubjectToAssign(key ? String(key) : '')}
                                       >
-                                        {subjectsList.map((s) => (
-                                          <option key={s.id} value={s.id}>
-                                            [{s.code}] {s.name} ({s.periods} buổi)
-                                          </option>
-                                        ))}
-                                      </select>
+                                        <ComboBox.InputGroup>
+                                          <Input placeholder="Tìm hoặc chọn môn học..." />
+                                          <ComboBox.Trigger />
+                                        </ComboBox.InputGroup>
+                                        <ComboBox.Popover>
+                                          <ListBox>
+                                            {subjectsList.map((s) => (
+                                              <ListBox.Item key={s.id} id={s.id} textValue={`[${s.code}] ${s.name} (${s.periods} buổi)`}>
+                                                <div className="flex flex-col text-xs">
+                                                  <span className="font-semibold">[{s.code}] {s.name}</span>
+                                                  <span className="text-[11px] text-neutral-500">{s.periods} buổi học</span>
+                                                </div>
+                                                <ListBox.ItemIndicator />
+                                              </ListBox.Item>
+                                            ))}
+                                          </ListBox>
+                                        </ComboBox.Popover>
+                                      </ComboBox>
                                     </div>
 
                                     <label className="flex items-center gap-2 cursor-pointer text-xs text-default-700 shrink-0 select-none">

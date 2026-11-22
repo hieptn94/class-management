@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Button, Input, TextField, Label } from '@heroui/react'
+import { Button, Input, TextField, Label, ComboBox, ListBox } from '@heroui/react'
 import { useAuth } from '../context/AuthContext'
 import { useSemester } from '../context/SemesterContext'
 
@@ -531,32 +531,47 @@ export const AppLayout: React.FC = () => {
               Kỳ học:
             </span>
 
-            <div className="relative">
-              <select
+            <div className="w-[200px]">
+              <ComboBox
+                fullWidth
                 aria-label="Chọn kỳ học"
-                className="h-8 rounded-lg border border-default-200 bg-default-50/70 hover:bg-default-100/70 px-2.5 pr-8 text-xs font-medium text-foreground transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-neutral-900 appearance-none"
-                value={selectedSemesterId}
-                onChange={(e) => setSelectedSemesterId(e.target.value)}
+                selectedKey={selectedSemesterId}
+                onSelectionChange={(key) => setSelectedSemesterId(key ? String(key) : 'all')}
               >
-                <option value="all">Tất cả kỳ học</option>
-                {semesters.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} {s.year ? `(${s.year})` : ''} -{' '}
-                    {s.status === 'active'
-                      ? 'Đang hoạt động'
-                      : s.status === 'upcoming'
-                        ? 'Sắp mở'
-                        : s.status === 'continuous'
-                          ? 'Liên tục'
-                          : 'Đã kết thúc'}
-                  </option>
-                ))}
-              </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-default-400">
-                <svg className="size-3.5 fill-current" viewBox="0 0 20 20">
-                  <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
-                </svg>
-              </div>
+                <ComboBox.InputGroup>
+                  <Input placeholder="Tìm kỳ học..." />
+                  <ComboBox.Trigger />
+                </ComboBox.InputGroup>
+                <ComboBox.Popover>
+                  <ListBox>
+                    <ListBox.Item key="all" id="all" textValue="Tất cả kỳ học">
+                      <span className="text-xs font-semibold">Tất cả kỳ học</span>
+                      <ListBox.ItemIndicator />
+                    </ListBox.Item>
+                    {semesters.map((s) => (
+                      <ListBox.Item
+                        key={s.id}
+                        id={s.id}
+                        textValue={`${s.name} ${s.year ? `(${s.year})` : ''}`}
+                      >
+                        <div className="flex flex-col text-xs">
+                          <span className="font-semibold">{s.name} {s.year ? `(${s.year})` : ''}</span>
+                          <span className="text-[10px] text-neutral-500">
+                            {s.status === 'active'
+                              ? 'Đang hoạt động'
+                              : s.status === 'upcoming'
+                                ? 'Sắp mở'
+                                : s.status === 'continuous'
+                                  ? 'Liên tục'
+                                  : 'Đã kết thúc'}
+                          </span>
+                        </div>
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </ComboBox.Popover>
+              </ComboBox>
             </div>
 
             <Button
