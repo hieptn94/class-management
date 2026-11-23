@@ -1,5 +1,6 @@
-import { ipcMain } from 'electron'
+import { ipcMain, dialog, BrowserWindow } from 'electron'
 import crypto from 'node:crypto'
+import xlsx from 'xlsx'
 import { eq, desc, and } from 'drizzle-orm'
 import { getDb } from '../db'
 import {
@@ -8,7 +9,9 @@ import {
   curricula,
   curriculumSubjects,
   semesterEnrollments,
-  students
+  students,
+  classes,
+  lessons
 } from '../db/schema'
 
 export function registerEducationIpcHandlers(): void {
@@ -212,6 +215,357 @@ export function registerEducationIpcHandlers(): void {
       return { success: false, error: (error as Error).message }
     }
   })
+
+  // Helper to generate a unique class code in CLASS-XXXX format
+  function generateUniqueClassCode(): string {
+    let attempts = 0
+    while (attempts < 2000) {
+      attempts++
+      const randNum = Math.floor(1000 + Math.random() * 9000)
+      const code = `CLASS-${randNum}`
+      const existing = db.select().from(classes).where(eq(classes.code, code)).get()
+      if (!existing) return code
+    }
+    return `CLASS-${Date.now().toString().slice(-4)}`
+  }
+
+  // Helper to generate a unique subject code if not present in CSV
+  function generateUniqueSubjectCode(name: string, index: number): string {
+    const words = name.trim().split(/\s+/).filter(Boolean)
+    const initials = words
+      .map((w) => w[0].toUpperCase())
+      .join('')
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 4)
+    const base = initials || 'MH'
+    let code = `${base}-${String(index + 1).padStart(2, '0')}`
+    let suffix = 1
+    while (db.select().from(subjects).where(eq(subjects.code, code)).get()) {
+      suffix++
+      code = `${base}-${String(index + 1).padStart(2, '0')}_${suffix}`
+    }
+    return code
+  }
+
+  // Import subjects from CSV or Excel file and automatically create CLASS-<random-number>
+  ipcMain.handle(
+    'subjects:import-file',
+    async (
+      _event,
+      payload?: {
+        semesterId?: string
+        curriculumId?: string
+        stageOrder?: number
+        autoCreateClasses?: boolean
+      }
+    ) => {
+      try {
+        const focusedWindow = BrowserWindow.getFocusedWindow()
+        const result = await dialog.showOpenDialog(focusedWindow || undefined, {
+          title: 'Chọn file danh sách môn học (CSV hoặc Excel)',
+          buttonLabel: 'Nhập file',
+          properties: ['openFile'],
+          filters: [
+            { name: 'File Bảng tính & CSV', extensions: ['csv', 'xlsx', 'xls'] },
+            { name: 'Tất cả file', extensions: ['*'] }
+          ]
+        })
+
+        if (result.canceled || result.filePaths.length === 0) {
+          return { canceled: true }
+        }
+
+        const filePath = result.filePaths[0]
+        const workbook = xlsx.readFile(filePath)
+        const firstSheetName = workbook.SheetNames[0]
+        if (!firstSheetName) {
+          return { success: false, error: 'File không có trang tính (sheet) nào.' }
+        }
+
+        const sheet = workbook.Sheets[firstSheetName]
+        const rawRows: any[][] = xlsx.utils.sheet_to_json(sheet, { header: 1, defval: '' })
+
+        if (!rawRows || rawRows.length === 0) {
+          return { success: false, error: 'File trống, không có dữ liệu.' }
+        }
+
+        // Detect columns
+        let nameColIndex = -1
+        let codeColIndex = -1
+        let periodsColIndex = -1
+        let descColIndex = -1
+        let startRowIndex = 0
+
+        const headerPatternsName = [
+          'tên môn',
+          'tên môn học',
+          'môn học',
+          'môn',
+          'tên',
+          'subject',
+          'subject name',
+          'subjectname',
+          'name'
+        ]
+        const headerPatternsCode = [
+          'mã môn',
+          'mã môn học',
+          'mã',
+          'mã số',
+          'code',
+          'subject code',
+          'subjectcode'
+        ]
+        const headerPatternsPeriods = [
+          'số buổi',
+          'số tiết',
+          'số tiết học',
+          'buổi',
+          'tiết',
+          'periods',
+          'sessions',
+          'hours',
+          'thời lượng'
+        ]
+        const headerPatternsDesc = [
+          'mô tả',
+          'ghi chú',
+          'description',
+          'notes',
+          'nội dung'
+        ]
+
+        // Check row 0 or row 1 for headers
+        const checkHeaderRow = (row: any[]) => {
+          let found = false
+          for (let c = 0; c < row.length; c++) {
+            const h = String(row[c] || '').trim().toLowerCase()
+            if (headerPatternsName.includes(h) && nameColIndex === -1) {
+              nameColIndex = c
+              found = true
+            } else if (headerPatternsCode.includes(h) && codeColIndex === -1) {
+              codeColIndex = c
+              found = true
+            } else if (headerPatternsPeriods.includes(h) && periodsColIndex === -1) {
+              periodsColIndex = c
+              found = true
+            } else if (headerPatternsDesc.includes(h) && descColIndex === -1) {
+              descColIndex = c
+              found = true
+            }
+          }
+          return found
+        }
+
+        let foundHeader = checkHeaderRow(rawRows[0] || [])
+        if (foundHeader) {
+          startRowIndex = 1
+        } else if (rawRows.length > 1) {
+          foundHeader = checkHeaderRow(rawRows[1] || [])
+          if (foundHeader) startRowIndex = 2
+        }
+
+        // Fallback column detection if no explicit header found
+        if (nameColIndex === -1) {
+          const firstRow = rawRows[0] || []
+          for (let c = 0; c < firstRow.length; c++) {
+            const val = String(firstRow[c] || '').trim()
+            if (val && !/^\d+$/.test(val)) {
+              nameColIndex = c
+              break
+            }
+          }
+          if (nameColIndex === -1) nameColIndex = 0
+        }
+
+        const now = new Date().toISOString()
+        let importedSubjectsCount = 0
+        let createdClassesCount = 0
+        const sampleSubjects: { code: string; name: string }[] = []
+
+        // Resolve semesterId for auto-creating classes
+        let targetSemesterId = payload?.semesterId
+        if (!targetSemesterId || targetSemesterId === 'all') {
+          const activeSem = db.select().from(semesters).where(eq(semesters.status, 'active')).get()
+          targetSemesterId = activeSem?.id || db.select().from(semesters).get()?.id
+        }
+
+        const shouldCreateClasses = payload?.autoCreateClasses !== false && Boolean(targetSemesterId)
+
+        db.transaction((tx) => {
+          for (let r = startRowIndex; r < rawRows.length; r++) {
+            const row = rawRows[r]
+            if (!row) continue
+
+            const rawName = String(row[nameColIndex] || '').trim()
+            if (!rawName || rawName.length < 2 || headerPatternsName.includes(rawName.toLowerCase())) {
+              continue
+            }
+
+            // Extract or generate code
+            let rawCode = codeColIndex !== -1 ? String(row[codeColIndex] || '').trim().toUpperCase() : ''
+            if (!rawCode) {
+              rawCode = generateUniqueSubjectCode(rawName, importedSubjectsCount)
+            }
+
+            // Extract periods
+            let periodsNum = 16
+            if (periodsColIndex !== -1 && row[periodsColIndex]) {
+              const p = parseInt(String(row[periodsColIndex]).replace(/\D/g, ''), 10)
+              if (!isNaN(p) && p > 0) periodsNum = p
+            }
+
+            // Extract description
+            const rawDesc = descColIndex !== -1 ? String(row[descColIndex] || '').trim() : undefined
+
+            // Check if subject with this code already exists
+            const existingSub = tx.select().from(subjects).where(eq(subjects.code, rawCode)).get()
+            let subjectId: string
+
+            if (existingSub) {
+              subjectId = existingSub.id
+              tx.update(subjects)
+                .set({
+                  name: rawName,
+                  periods: periodsNum,
+                  description: rawDesc || existingSub.description,
+                  updatedAt: now
+                })
+                .where(eq(subjects.id, subjectId))
+                .run()
+            } else {
+              subjectId = crypto.randomUUID()
+              tx.insert(subjects)
+                .values({
+                  id: subjectId,
+                  code: rawCode,
+                  name: rawName,
+                  periods: periodsNum,
+                  description: rawDesc || null,
+                  createdAt: now,
+                  updatedAt: now
+                })
+                .run()
+            }
+
+            importedSubjectsCount++
+            if (sampleSubjects.length < 5) {
+              sampleSubjects.push({ code: rawCode, name: rawName })
+            }
+
+            // Optionally link to curriculum
+            if (payload?.curriculumId) {
+              const existingLink = tx
+                .select()
+                .from(curriculumSubjects)
+                .where(
+                  and(
+                    eq(curriculumSubjects.curriculumId, payload.curriculumId),
+                    eq(curriculumSubjects.subjectId, subjectId)
+                  )
+                )
+                .get()
+
+              if (!existingLink) {
+                tx.insert(curriculumSubjects)
+                  .values({
+                    id: crypto.randomUUID(),
+                    curriculumId: payload.curriculumId,
+                    subjectId,
+                    stageOrder: payload.stageOrder || 1,
+                    isRequired: true
+                  })
+                  .run()
+              }
+            }
+
+            // Automatically create Class with CLASS-<random-number>
+            if (shouldCreateClasses && targetSemesterId) {
+              const classCode = generateUniqueClassCode()
+              const className = `Lớp ${rawName}`
+
+              tx.insert(classes)
+                .values({
+                  id: crypto.randomUUID(),
+                  code: classCode,
+                  name: className,
+                  semesterId: targetSemesterId,
+                  subjectId,
+                  curriculumId: payload?.curriculumId || null,
+                  status: 'active',
+                  createdAt: now,
+                  updatedAt: now
+                })
+                .run()
+
+              createdClassesCount++
+            }
+
+            // Automatically create default lessons if subject has none
+            const existingLessons = tx
+              .select()
+              .from(lessons)
+              .where(eq(lessons.subjectId, subjectId))
+              .all()
+
+            if (existingLessons.length === 0) {
+              tx.insert(lessons)
+                .values([
+                  {
+                    id: crypto.randomUUID(),
+                    subjectId,
+                    order: 1,
+                    title: `Nguyên tắc cơ bản & Nhiệm vụ của ${rawName.toLowerCase()}`,
+                    type: 'theory',
+                    sessionCount: 1,
+                    createdAt: now,
+                    updatedAt: now
+                  },
+                  {
+                    id: crypto.randomUUID(),
+                    subjectId,
+                    order: 2,
+                    title: `Thực hành động tác chiến thuật & Hiệp đồng phân đội`,
+                    type: 'practice',
+                    sessionCount: 2,
+                    createdAt: now,
+                    updatedAt: now
+                  },
+                  {
+                    id: crypto.randomUUID(),
+                    subjectId,
+                    order: 3,
+                    title: `Kiểm tra & Diễn tập đánh giá kết thúc môn`,
+                    type: 'exam',
+                    sessionCount: 1,
+                    createdAt: now,
+                    updatedAt: now
+                  }
+                ])
+                .run()
+            }
+          }
+        })
+
+        if (importedSubjectsCount === 0) {
+          return {
+            success: false,
+            error: 'Không tìm thấy môn học hợp lệ trong file đã chọn.'
+          }
+        }
+
+        return {
+          success: true,
+          importedSubjectsCount,
+          createdClassesCount,
+          sampleSubjects
+        }
+      } catch (error) {
+        console.error('Error importing subject file:', error)
+        return { success: false, error: (error as Error).message }
+      }
+    }
+  )
 
   // ==========================================
   // 3. CURRICULA (KHUNG CHƯƠNG TRÌNH ĐÀO TẠO)

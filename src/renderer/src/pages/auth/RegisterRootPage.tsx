@@ -76,7 +76,6 @@ export const RegisterRootPage: React.FC = () => {
                     <Label>Số điện thoại</Label>
                     <Input
                       type="tel"
-                      placeholder="Ví dụ: 0912345678"
                       value={field.state.value}
                       onChange={(e) => {
                         setSubmitError(null)
@@ -112,7 +111,6 @@ export const RegisterRootPage: React.FC = () => {
                   >
                     <Label>Họ và tên</Label>
                     <Input
-                      placeholder="Ví dụ: Nguyễn Văn A"
                       value={field.state.value}
                       onChange={(e) => {
                         setSubmitError(null)

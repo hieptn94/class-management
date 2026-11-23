@@ -71,7 +71,6 @@ export const SignInPage: React.FC = () => {
                     <Label>Số điện thoại</Label>
                     <Input
                       type="tel"
-                      placeholder="Ví dụ: 0912345678"
                       value={field.state.value}
                       onChange={(e) => {
                         setSubmitError(null)

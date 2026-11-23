@@ -1,15 +1,26 @@
 import React, { useState, useEffect } from 'react'
-import { Card, Button, Input, TextField, Label, FieldError } from '@heroui/react'
+import { Card, Button, Input, TextField, Label, FieldError, ComboBox, ListBox } from '@heroui/react'
 import { useForm } from '@tanstack/react-form'
-import { Subject, LessonItem } from '../../../../preload'
+import { Subject, LessonItem, Curriculum } from '../../../../preload'
 import { subjectSchema } from '../schemas/education'
+import { useSemester } from '../context/SemesterContext'
 
 export const SubjectsPage: React.FC = () => {
+  const { semesters, selectedSemesterId } = useSemester()
   const [subjectsList, setSubjectsList] = useState<Subject[]>([])
+  const [curriculaList, setCurriculaList] = useState<Curriculum[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [showAddForm, setShowAddForm] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  // Import Modal State
+  const [showImportModal, setShowImportModal] = useState(false)
+  const [importSemesterId, setImportSemesterId] = useState<string>('')
+  const [importCurriculumId, setImportCurriculumId] = useState<string>('')
+  const [importAutoCreateClasses, setImportAutoCreateClasses] = useState<boolean>(true)
+  const [isImporting, setIsImporting] = useState<boolean>(false)
+  const [importError, setImportError] = useState<string | null>(null)
 
   // Lesson Management Modal State
   const [selectedSubjectForLessons, setSelectedSubjectForLessons] = useState<Subject | null>(null)
@@ -36,9 +47,89 @@ export const SubjectsPage: React.FC = () => {
     }
   }
 
+  const loadCurricula = async (): Promise<void> => {
+    try {
+      const res = await window.api.curricula.list()
+      if (res.success) {
+        setCurriculaList(res.curricula)
+      }
+    } catch (err) {
+      console.error('Lỗi tải danh mục chương trình đào tạo:', err)
+    }
+  }
+
   useEffect(() => {
     loadSubjects()
+    loadCurricula()
   }, [])
+
+  const openImportModal = (): void => {
+    const activeSem = semesters.find((s) => s.status === 'active')
+    setImportSemesterId(
+      selectedSemesterId !== 'all' ? selectedSemesterId : activeSem?.id || semesters[0]?.id || ''
+    )
+    setImportCurriculumId(curriculaList[0]?.id || '')
+    setImportAutoCreateClasses(true)
+    setImportError(null)
+    setShowImportModal(true)
+  }
+
+  const downloadSampleCSV = (): void => {
+    const headers = 'Mã môn,Tên môn học,Số buổi,Mô tả'
+    const rows = [
+      'BB-01,Tổ bộ binh trong chiến đấu tiến công,16,Chiến thuật phân đội bộ binh',
+      'BB-02,Tổ bộ binh trong chiến đấu phòng ngự,16,Chiến thuật phòng ngự trận địa',
+      'BB-03,Từng người trong chiến đấu tấn công,12,Động tác cá nhân tiến công'
+    ]
+    const content = '\uFEFF' + [headers, ...rows].join('\n')
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.setAttribute('href', url)
+    link.setAttribute('download', 'mau_danh_sach_mon_hoc.csv')
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  const handleImportFile = async (): Promise<void> => {
+    try {
+      setIsImporting(true)
+      setImportError(null)
+      const res = await window.api.subjects.importFile({
+        semesterId: importSemesterId || undefined,
+        curriculumId: importCurriculumId || undefined,
+        autoCreateClasses: importAutoCreateClasses
+      })
+
+      if (res.canceled) {
+        setIsImporting(false)
+        return
+      }
+
+      if (res.success) {
+        setShowImportModal(false)
+        let successText = `Đã nhập thành công ${res.importedSubjectsCount} môn học`
+        if (res.createdClassesCount && res.createdClassesCount > 0) {
+          successText += ` và tự động tạo ${res.createdClassesCount} lớp học (định dạng CLASS-XXXX)!`
+        } else {
+          successText += `!`
+        }
+        setStatusMessage({
+          type: 'success',
+          text: successText
+        })
+        await loadSubjects()
+      } else {
+        setImportError(res.error || 'Có lỗi xảy ra khi nhập file.')
+      }
+    } catch (err) {
+      console.error('Lỗi khi nhập file môn học:', err)
+      setImportError((err as Error).message || 'Có lỗi xảy ra khi đọc file.')
+    } finally {
+      setIsImporting(false)
+    }
+  }
 
   const loadLessonsForSubject = async (subjectId: string): Promise<void> => {
     try {
@@ -198,12 +289,32 @@ export const SubjectsPage: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <div className="w-56">
               <Input
-                placeholder="Tìm môn học..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 size="sm"
               />
             </div>
+            <Button
+              variant="outline"
+              className="rounded-full px-4 font-semibold text-xs h-9 border-default-300 text-foreground hover:bg-default-100 flex items-center gap-1.5"
+              onPress={openImportModal}
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={1.75}
+                stroke="currentColor"
+                className="size-4 text-emerald-600"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"
+                />
+              </svg>
+              <span>Nhập file (CSV / Excel)</span>
+            </Button>
             <Button
               variant="primary"
               className="rounded-full px-5 font-semibold text-xs h-9 bg-black text-white hover:bg-neutral-800"
@@ -271,7 +382,6 @@ export const SubjectsPage: React.FC = () => {
                       >
                         <Label>Mã môn</Label>
                         <Input
-                          placeholder="Ví dụ: MATH12"
                           value={field.state.value}
                           onChange={(e) => field.handleChange(e.target.value.toUpperCase())}
                           onBlur={field.handleBlur}
@@ -300,7 +410,6 @@ export const SubjectsPage: React.FC = () => {
                       >
                         <Label>Tên môn học</Label>
                         <Input
-                          placeholder="Ví dụ: Toán Giải Tích 12"
                           value={field.state.value}
                           onChange={(e) => field.handleChange(e.target.value)}
                           onBlur={field.handleBlur}
@@ -320,7 +429,6 @@ export const SubjectsPage: React.FC = () => {
                       <Input
                         type="number"
                         min={1}
-                        placeholder="30"
                         value={String(field.state.value)}
                         onChange={(e) => field.handleChange(Number(e.target.value) || 1)}
                         onBlur={field.handleBlur}
@@ -334,7 +442,6 @@ export const SubjectsPage: React.FC = () => {
                     <TextField fullWidth name={field.name}>
                       <Label>Mô tả ngắn</Label>
                       <Input
-                        placeholder="Mô tả mục tiêu môn học..."
                         value={field.state.value}
                         onChange={(e) => field.handleChange(e.target.value)}
                         onBlur={field.handleBlur}
@@ -498,7 +605,6 @@ export const SubjectsPage: React.FC = () => {
                       <TextField isRequired fullWidth name="lessonTitle">
                         <Label>Tên bài học</Label>
                         <Input
-                          placeholder="Ví dụ: Giới thiệu cú pháp ES6 & DOM..."
                           value={lessonFormTitle}
                           onChange={(e) => setLessonFormTitle(e.target.value)}
                         />
@@ -540,7 +646,6 @@ export const SubjectsPage: React.FC = () => {
                       <TextField fullWidth name="lessonDesc">
                         <Label>Mô tả mục tiêu / nội dung tóm tắt (tuỳ chọn)</Label>
                         <Input
-                          placeholder="Nội dung chính hoặc yêu cầu chuẩn bị..."
                           value={lessonFormDescription}
                           onChange={(e) => setLessonFormDescription(e.target.value)}
                         />
@@ -661,6 +766,150 @@ export const SubjectsPage: React.FC = () => {
                 onPress={() => setSelectedSubjectForLessons(null)}
               >
                 Đóng
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subject CSV/Excel Import Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-default-200 flex flex-col gap-5">
+            <div className="flex items-start justify-between pb-3 border-b border-default-100">
+              <div>
+                <h3 className="text-lg font-bold text-foreground">Nhập Môn Học Từ File</h3>
+                <p className="text-xs text-default-500 mt-0.5">
+                  Hỗ trợ định dạng CSV (.csv) hoặc Excel (.xlsx, .xls)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                disabled={isImporting}
+                className="text-default-400 hover:text-foreground text-sm font-bold p-1 disabled:opacity-50"
+              >
+                ✕
+              </button>
+            </div>
+
+            {importError && (
+              <div className="p-3 rounded-2xl text-xs font-medium bg-danger-50 text-danger-800 border border-danger-200">
+                {importError}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-4">
+              {/* Semester ComboBox */}
+              <ComboBox
+                fullWidth
+                selectedKey={importSemesterId || null}
+                onSelectionChange={(key) => setImportSemesterId(key ? String(key) : '')}
+              >
+                <Label>Kỳ học áp dụng</Label>
+                <ComboBox.InputGroup>
+                  <Input />
+                  <ComboBox.Trigger />
+                </ComboBox.InputGroup>
+                <ComboBox.Popover>
+                  <ListBox>
+                    {semesters.map((sem) => (
+                      <ListBox.Item key={sem.id} id={sem.id} textValue={`${sem.name} ${sem.year ? `(${sem.year})` : ''}`}>
+                        <div className="flex items-center justify-between w-full">
+                          <span className="text-xs font-medium">{sem.name} {sem.year ? `(${sem.year})` : ''}</span>
+                          {sem.status === 'active' && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                              Hiện tại
+                            </span>
+                          )}
+                        </div>
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </ComboBox.Popover>
+              </ComboBox>
+
+              {/* Curriculum ComboBox */}
+              {curriculaList.length > 0 && (
+                <ComboBox
+                  fullWidth
+                  selectedKey={importCurriculumId || null}
+                  onSelectionChange={(key) => setImportCurriculumId(key ? String(key) : '')}
+                >
+                  <Label>Gán vào đối tượng / chương trình đào tạo</Label>
+                  <ComboBox.InputGroup>
+                    <Input />
+                    <ComboBox.Trigger />
+                  </ComboBox.InputGroup>
+                  <ComboBox.Popover>
+                    <ListBox>
+                      {curriculaList.map((curr) => (
+                        <ListBox.Item key={curr.id} id={curr.id} textValue={`[${curr.code}] ${curr.name}`}>
+                          <div className="flex flex-col">
+                            <span className="text-xs font-medium text-foreground">{curr.name}</span>
+                            <span className="text-[10px] text-default-400 font-mono">Mã: {curr.code}</span>
+                          </div>
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </ComboBox.Popover>
+                </ComboBox>
+              )}
+
+              {/* Auto Create Classes Checkbox */}
+              <div className="p-3.5 rounded-2xl bg-default-50 border border-default-200 flex flex-col gap-1.5">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={importAutoCreateClasses}
+                    onChange={(e) => setImportAutoCreateClasses(e.target.checked)}
+                    className="mt-0.5 size-4 rounded text-emerald-600 focus:ring-emerald-500 border-default-300"
+                  />
+                  <div className="flex flex-col">
+                    <span className="text-xs font-bold text-foreground">
+                      Tự động tạo lớp học (CLASS-XXXX) cho mỗi môn
+                    </span>
+                    <span className="text-[11px] text-default-500 mt-0.5 leading-relaxed">
+                      Hệ thống sẽ tự sinh mã lớp ngẫu nhiên dạng <code className="font-mono bg-default-200 px-1 py-0.5 rounded text-[10px]">CLASS-XXXX</code> (VD: CLASS-4821) và tạo sẵn 3 bài học mẫu chuẩn (Lý thuyết, Thực hành, Kiểm tra) để xếp lịch ngay.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              {/* CSV Sample Download */}
+              <div className="flex items-center justify-between text-xs text-default-500 pt-1">
+                <span>Cần mẫu định dạng chuẩn?</span>
+                <button
+                  type="button"
+                  onClick={downloadSampleCSV}
+                  className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1"
+                >
+                  📥 Tải file CSV mẫu
+                </button>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-default-100">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full px-4"
+                onPress={() => setShowImportModal(false)}
+                disabled={isImporting}
+              >
+                Hủy
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                className="rounded-full px-5 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                onPress={handleImportFile}
+                disabled={isImporting}
+              >
+                {isImporting ? 'Đang nhập file...' : 'Chọn file & Bắt đầu nhập'}
               </Button>
             </div>
           </div>

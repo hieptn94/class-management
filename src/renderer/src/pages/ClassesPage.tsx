@@ -64,7 +64,14 @@ export const ClassesPage: React.FC = () => {
     loadClassesAndMetadata()
   }, [selectedSemesterId])
 
+  const generateRandomClassCode = (): string => {
+    return `CLASS-${Math.floor(1000 + Math.random() * 9000)}`
+  }
+
   const openAddModal = (): void => {
+    setNewClassCode(generateRandomClassCode())
+    setNewClassName('')
+    setNewClassRoom('')
     setNewClassSemesterId(
       selectedSemesterId !== 'all' ? selectedSemesterId : semesters[0]?.id || ''
     )
@@ -184,7 +191,6 @@ export const ClassesPage: React.FC = () => {
             {/* Search Input */}
             <div className="w-56">
               <Input
-                placeholder="Tìm kiếm lớp học..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 size="sm"
@@ -530,9 +536,17 @@ export const ClassesPage: React.FC = () => {
             <form onSubmit={handleCreateClass} className="flex flex-col gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <TextField isRequired fullWidth name="code">
-                  <Label>Mã lớp học</Label>
+                  <div className="flex items-center justify-between">
+                    <Label>Mã lớp học</Label>
+                    <button
+                      type="button"
+                      onClick={() => setNewClassCode(generateRandomClassCode())}
+                      className="text-[11px] text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1 font-medium"
+                    >
+                      Tạo mã ngẫu nhiên
+                    </button>
+                  </div>
                   <Input
-                    placeholder="VD: FE-K01, NODE-K02"
                     value={newClassCode}
                     onChange={(e) => setNewClassCode(e.target.value)}
                     autoFocus
@@ -542,7 +556,6 @@ export const ClassesPage: React.FC = () => {
                 <TextField isRequired fullWidth name="name">
                   <Label>Tên lớp học</Label>
                   <Input
-                    placeholder="VD: Lớp Frontend Chuyên Nghiệp K01"
                     value={newClassName}
                     onChange={(e) => setNewClassName(e.target.value)}
                   />
@@ -557,7 +570,7 @@ export const ClassesPage: React.FC = () => {
               >
                 <Label>Kỳ học áp dụng</Label>
                 <ComboBox.InputGroup>
-                  <Input placeholder="Tìm hoặc chọn kỳ học..." />
+                  <Input />
                   <ComboBox.Trigger />
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>
@@ -598,7 +611,7 @@ export const ClassesPage: React.FC = () => {
                 >
                   <Label>Môn học triển khai (Bắt buộc)</Label>
                   <ComboBox.InputGroup>
-                    <Input placeholder="Tìm hoặc chọn môn học..." />
+                    <Input />
                     <ComboBox.Trigger />
                   </ComboBox.InputGroup>
                   <ComboBox.Popover>
@@ -625,7 +638,7 @@ export const ClassesPage: React.FC = () => {
               >
                 <Label>Đối tượng đào tạo (Lộ trình - tuỳ chọn)</Label>
                 <ComboBox.InputGroup>
-                  <Input placeholder="Tìm hoặc chọn đối tượng đào tạo..." />
+                  <Input />
                   <ComboBox.Trigger />
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>
@@ -652,7 +665,6 @@ export const ClassesPage: React.FC = () => {
                 <TextField fullWidth name="room">
                   <Label>Phòng học mặc định</Label>
                   <Input
-                    placeholder="VD: Phòng 201, Lab 01"
                     value={newClassRoom}
                     onChange={(e) => setNewClassRoom(e.target.value)}
                   />

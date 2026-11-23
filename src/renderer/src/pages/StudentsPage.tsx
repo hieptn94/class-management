@@ -210,7 +210,6 @@ export const StudentsPage: React.FC = () => {
             {/* Search Input */}
             <div className="w-56">
               <Input
-                placeholder="Tìm kiếm theo tên..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 size="sm"
@@ -358,7 +357,6 @@ export const StudentsPage: React.FC = () => {
                       >
                         <Label>Họ và tên học viên</Label>
                         <Input
-                          placeholder="Ví dụ: Nguyễn Văn An"
                           value={field.state.value}
                           onChange={(e) => field.handleChange(e.target.value)}
                           onBlur={field.handleBlur}
@@ -593,7 +591,7 @@ export const StudentsPage: React.FC = () => {
               >
                 <Label>Học viên</Label>
                 <ComboBox.InputGroup>
-                  <Input placeholder="Tìm hoặc chọn học viên..." />
+                  <Input />
                   <ComboBox.Trigger />
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>
@@ -619,7 +617,7 @@ export const StudentsPage: React.FC = () => {
               >
                 <Label>Kỳ học / Khóa học</Label>
                 <ComboBox.InputGroup>
-                  <Input placeholder="Tìm hoặc chọn kỳ học..." />
+                  <Input />
                   <ComboBox.Trigger />
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>
@@ -642,7 +640,7 @@ export const StudentsPage: React.FC = () => {
               >
                 <Label>Đối tượng đào tạo (tuỳ chọn)</Label>
                 <ComboBox.InputGroup>
-                  <Input placeholder="Tìm hoặc chọn đối tượng đào tạo..." />
+                  <Input />
                   <ComboBox.Trigger />
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>

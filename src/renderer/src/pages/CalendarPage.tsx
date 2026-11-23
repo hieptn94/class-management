@@ -1379,7 +1379,7 @@ export const CalendarPage: React.FC = () => {
               >
                 <Label>1. Kỳ học áp dụng</Label>
                 <ComboBox.InputGroup>
-                  <Input placeholder="Tìm hoặc chọn kỳ học..." />
+                  <Input />
                   <ComboBox.Trigger />
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>
@@ -1412,7 +1412,7 @@ export const CalendarPage: React.FC = () => {
                 >
                   <Label>2. Lớp học thực tế</Label>
                   <ComboBox.InputGroup>
-                    <Input placeholder="Tìm hoặc chọn lớp học..." />
+                    <Input />
                     <ComboBox.Trigger />
                   </ComboBox.InputGroup>
                   <ComboBox.Popover>
@@ -1483,7 +1483,7 @@ export const CalendarPage: React.FC = () => {
                   >
                     <Label>3. Bài học & Buổi học trong giáo trình môn</Label>
                     <ComboBox.InputGroup>
-                      <Input placeholder="Tìm hoặc chọn bài học..." />
+                      <Input />
                       <ComboBox.Trigger />
                     </ComboBox.InputGroup>
                     <ComboBox.Popover>
@@ -1527,7 +1527,6 @@ export const CalendarPage: React.FC = () => {
                 <TextField fullWidth name="sessionRoom">
                   <Label>Phòng học / Địa điểm</Label>
                   <Input
-                    placeholder="VD: Phòng 201, Lab 01..."
                     value={sessionRoom}
                     onChange={(e) => setSessionRoom(e.target.value)}
                   />
@@ -1559,7 +1558,6 @@ export const CalendarPage: React.FC = () => {
               <TextField fullWidth name="notes">
                 <Label>Ghi chú (tuỳ chọn)</Label>
                 <Input
-                  placeholder="Ghi chú thiết bị, bài tập về nhà..."
                   value={sessionNotes}
                   onChange={(e) => setSessionNotes(e.target.value)}
                 />

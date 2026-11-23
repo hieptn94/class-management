@@ -240,7 +240,6 @@ export const CurriculaPage: React.FC = () => {
                       <TextField isRequired fullWidth isInvalid={Boolean(errorMessage)} name={field.name}>
                         <Label>Mã đối tượng đào tạo</Label>
                         <Input
-                          placeholder="VD: FE-DEV, DATA-PRO..."
                           value={field.state.value}
                           onChange={(e) => field.handleChange(e.target.value)}
                           onBlur={field.handleBlur}
@@ -269,7 +268,6 @@ export const CurriculaPage: React.FC = () => {
                         <TextField isRequired fullWidth isInvalid={Boolean(errorMessage)} name={field.name}>
                           <Label>Tên đối tượng đào tạo</Label>
                           <Input
-                            placeholder="VD: Lập Trình Frontend Chuyên Nghiệp"
                             value={field.state.value}
                             onChange={(e) => field.handleChange(e.target.value)}
                             onBlur={field.handleBlur}
@@ -287,7 +285,6 @@ export const CurriculaPage: React.FC = () => {
                       <TextField fullWidth name={field.name}>
                         <Label>Mô tả lộ trình</Label>
                         <Input
-                          placeholder="Mục tiêu khóa học, đối tượng đào tạo..."
                           value={field.state.value}
                           onChange={(e) => field.handleChange(e.target.value)}
                         />
@@ -565,7 +562,7 @@ export const CurriculaPage: React.FC = () => {
                                         onSelectionChange={(key) => setSelectedSubjectToAssign(key ? String(key) : '')}
                                       >
                                         <ComboBox.InputGroup>
-                                          <Input placeholder="Tìm hoặc chọn môn học..." />
+                                          <Input />
                                           <ComboBox.Trigger />
                                         </ComboBox.InputGroup>
                                         <ComboBox.Popover>

@@ -539,7 +539,7 @@ export const AppLayout: React.FC = () => {
                 onSelectionChange={(key) => setSelectedSemesterId(key ? String(key) : 'all')}
               >
                 <ComboBox.InputGroup>
-                  <Input placeholder="Tìm kỳ học..." />
+                  <Input />
                   <ComboBox.Trigger />
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>
@@ -616,7 +616,6 @@ export const AppLayout: React.FC = () => {
                 <TextField isRequired fullWidth name="semesterName">
                   <Label>Tên kỳ học / khóa học</Label>
                   <Input
-                    placeholder="VD: Kỳ 1, Khóa Hè 2025, K01 Cấp Tốc..."
                     value={newSemesterName}
                     onChange={(e) => setNewSemesterName(e.target.value)}
                     autoFocus
@@ -626,7 +625,6 @@ export const AppLayout: React.FC = () => {
                 <TextField fullWidth name="semesterYear">
                   <Label>Năm học / Niên khóa (tuỳ chọn)</Label>
                   <Input
-                    placeholder="VD: 2024-2025 hoặc để trống"
                     value={newSemesterYear}
                     onChange={(e) => setNewSemesterYear(e.target.value)}
                   />

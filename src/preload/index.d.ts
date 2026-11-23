@@ -203,6 +203,19 @@ export interface IElectronAPI {
       color?: string
     }) => Promise<{ success: boolean; error?: string }>
     delete: (payload: { id: string }) => Promise<{ success: boolean; error?: string }>
+    importFile: (payload?: {
+      semesterId?: string
+      curriculumId?: string
+      stageOrder?: number
+      autoCreateClasses?: boolean
+    }) => Promise<{
+      success?: boolean
+      canceled?: boolean
+      importedSubjectsCount?: number
+      createdClassesCount?: number
+      sampleSubjects?: { code: string; name: string }[]
+      error?: string
+    }>
   }
   curricula: {
     list: () => Promise<{ success: boolean; curricula: Curriculum[]; error?: string }>

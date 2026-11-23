@@ -17,7 +17,7 @@ export const InputPassword: React.FC<InputPasswordProps> = ({
   name,
   value,
   defaultValue,
-  placeholder = '••••••••',
+  placeholder,
   onChange,
   onBlur,
   disabled,

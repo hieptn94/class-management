@@ -84,7 +84,6 @@ export const ResetPasswordPage: React.FC = () => {
                     <Label>Số điện thoại</Label>
                     <Input
                       type="tel"
-                      placeholder="Ví dụ: 0912345678"
                       value={field.state.value}
                       onChange={(e) => {
                         setSubmitError(null)
@@ -120,7 +119,6 @@ export const ResetPasswordPage: React.FC = () => {
                   >
                     <Label>Mã khôi phục bí mật</Label>
                     <Input
-                      placeholder="XXXX-XXXX-XXXX-XXXX"
                       value={field.state.value}
                       onChange={(e) => {
                         setSubmitError(null)

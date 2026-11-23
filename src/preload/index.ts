@@ -67,7 +67,20 @@ const api = {
     update: (payload: any): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke('subjects:update', payload),
     delete: (payload: { id: string }): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke('subjects:delete', payload)
+      ipcRenderer.invoke('subjects:delete', payload),
+    importFile: (payload?: {
+      semesterId?: string
+      curriculumId?: string
+      stageOrder?: number
+      autoCreateClasses?: boolean
+    }): Promise<{
+      success?: boolean
+      canceled?: boolean
+      importedSubjectsCount?: number
+      createdClassesCount?: number
+      sampleSubjects?: { code: string; name: string }[]
+      error?: string
+    }> => ipcRenderer.invoke('subjects:import-file', payload)
   },
 
   curricula: {
