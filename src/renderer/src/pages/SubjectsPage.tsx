@@ -806,7 +806,7 @@ export const SubjectsPage: React.FC = () => {
                 selectedKey={importSemesterId || null}
                 onSelectionChange={(key) => setImportSemesterId(key ? String(key) : '')}
               >
-                <Label>Kỳ học áp dụng</Label>
+                <Label>Khóa học áp dụng</Label>
                 <ComboBox.InputGroup>
                   <Input />
                   <ComboBox.Trigger />

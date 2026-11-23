@@ -35,7 +35,7 @@ export const students = sqliteTable('students', {
   updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
 })
 
-// 4. Kỳ học linh hoạt (Flexible Semesters / Modular Terms)
+// 4. Khóa học linh hoạt (Flexible Semesters / Modular Courses)
 export const semesters = sqliteTable('semesters', {
   id: text('id').primaryKey(),
   name: text('name').notNull(), // VD: "Khóa Hè 2026", "Kỳ 1", "Khóa K01"

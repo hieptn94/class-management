@@ -98,7 +98,7 @@ export const ClassesPage: React.FC = () => {
       return
     }
     if (!newClassSemesterId) {
-      setFormError('Vui lòng chọn kỳ học.')
+      setFormError('Vui lòng chọn khóa học.')
       return
     }
     if (!newClassSubjectId) {
@@ -308,7 +308,7 @@ export const ClassesPage: React.FC = () => {
           </div>
           <h3 className="font-bold text-base text-foreground">Chưa có lớp học nào</h3>
           <p className="text-xs text-default-500 max-w-sm">
-            Tạo lớp học mới gắn với kỳ học và chương trình đào tạo để bắt đầu xếp lịch giảng dạy trên Calendar.
+            Tạo lớp học mới gắn với khóa học và chương trình đào tạo để bắt đầu xếp lịch giảng dạy trên Calendar.
           </p>
           <Button
             size="sm"
@@ -402,7 +402,7 @@ export const ClassesPage: React.FC = () => {
                           d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
                         />
                       </svg>
-                      <span>Kỳ học: <strong className="text-foreground">{item.semesterName || 'Mặc định'}</strong></span>
+                      <span>Khóa học: <strong className="text-foreground">{item.semesterName || 'Mặc định'}</strong></span>
                     </div>
                   </div>
                 </div>
@@ -454,7 +454,7 @@ export const ClassesPage: React.FC = () => {
                   <th className="px-6 py-3.5 w-16">STT</th>
                   <th className="px-6 py-3.5">Mã & Tên lớp</th>
                   <th className="px-6 py-3.5">Chương trình học</th>
-                  <th className="px-6 py-3.5">Kỳ học</th>
+                  <th className="px-6 py-3.5">Khóa học</th>
                   <th className="px-6 py-3.5">Phòng học</th>
                   <th className="px-6 py-3.5 text-right">Thao tác</th>
                 </tr>
@@ -530,7 +530,7 @@ export const ClassesPage: React.FC = () => {
           <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl border border-default-200">
             <h3 className="text-lg font-bold text-foreground">Tạo Lớp Học Mới</h3>
             <p className="text-xs text-default-500 mb-4">
-              Gán lớp học vào kỳ học và đối tượng đào tạo để quản lý buổi học và điểm danh.
+              Gán lớp học vào khóa học và đối tượng đào tạo để quản lý buổi học và điểm danh.
             </p>
 
             <form onSubmit={handleCreateClass} className="flex flex-col gap-4">
@@ -568,7 +568,7 @@ export const ClassesPage: React.FC = () => {
                 selectedKey={newClassSemesterId || null}
                 onSelectionChange={(key) => setNewClassSemesterId(key ? String(key) : '')}
               >
-                <Label>Kỳ học áp dụng</Label>
+                <Label>Khóa học áp dụng</Label>
                 <ComboBox.InputGroup>
                   <Input />
                   <ComboBox.Trigger />

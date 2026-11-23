@@ -124,7 +124,7 @@ export const StudentsPage: React.FC = () => {
   const handleEnrollSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     if (!enrollStudentId || !enrollSemesterId) {
-      setStatusMessage({ type: 'error', text: 'Vui lòng chọn học viên và kỳ học.' })
+      setStatusMessage({ type: 'error', text: 'Vui lòng chọn học viên và khóa học.' })
       return
     }
 
@@ -139,7 +139,7 @@ export const StudentsPage: React.FC = () => {
       if (res.success) {
         setStatusMessage({
           type: 'success',
-          text: 'Ghi danh học viên vào kỳ học thành công!'
+          text: 'Ghi danh học viên vào khóa học thành công!'
         })
         setShowEnrollModal(false)
         await loadStudents(searchQuery)
@@ -255,7 +255,7 @@ export const StudentsPage: React.FC = () => {
                   setShowEnrollModal(true)
                 }}
               >
-                + Ghi danh kỳ học
+                + Ghi danh khóa học
               </Button>
             )}
 
@@ -281,7 +281,7 @@ export const StudentsPage: React.FC = () => {
                 : 'text-default-600 hover:text-foreground hover:bg-default-100'
             }`}
           >
-            Theo kỳ học ({selectedSemester ? selectedSemester.name : 'Tất cả kỳ'}) ({enrollments.length})
+            Theo khóa học ({selectedSemester ? selectedSemester.name : 'Tất cả khóa'}) ({enrollments.length})
           </button>
           <button
             type="button"
@@ -425,7 +425,7 @@ export const StudentsPage: React.FC = () => {
                 </svg>
               </div>
               <h3 className="font-bold text-base text-foreground">
-                Chưa có học viên ghi danh vào kỳ này
+                Chưa có học viên ghi danh vào khóa này
               </h3>
               <p className="text-xs text-default-500 max-w-sm">
                 Bạn có thể ghi danh học viên hiện có hoặc thêm học viên mới và chọn đối tượng đào tạo tương ứng.
@@ -454,7 +454,7 @@ export const StudentsPage: React.FC = () => {
                   <tr>
                     <th className="px-6 py-3.5 w-16">STT</th>
                     <th className="px-6 py-3.5">Họ và tên</th>
-                    <th className="px-6 py-3.5">Kỳ học</th>
+                    <th className="px-6 py-3.5">Khóa học</th>
                     <th className="px-6 py-3.5">Đối tượng đào tạo</th>
                     <th className="px-6 py-3.5">Ngày ghi danh</th>
                     <th className="px-6 py-3.5 w-36 text-right">Trạng thái</th>
@@ -561,7 +561,7 @@ export const StudentsPage: React.FC = () => {
                           className="rounded-full text-xs h-7 px-3"
                           onPress={() => openEnrollModalForStudent(student.id)}
                         >
-                          + Ghi danh kỳ
+                          + Ghi danh khóa
                         </Button>
                       </td>
                     </tr>
@@ -577,9 +577,9 @@ export const StudentsPage: React.FC = () => {
       {showEnrollModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-default-200">
-            <h3 className="text-lg font-bold text-foreground">Ghi Danh Học Viên Vào Kỳ Học</h3>
+            <h3 className="text-lg font-bold text-foreground">Ghi Danh Học Viên Vào Khóa Học</h3>
             <p className="text-xs text-default-500 mb-4">
-              Gán học viên vào kỳ học cụ thể cùng đối tượng đào tạo nếu có.
+              Gán học viên vào khóa học cụ thể cùng đối tượng đào tạo nếu có.
             </p>
 
             <form onSubmit={handleEnrollSubmit} className="flex flex-col gap-4">
@@ -615,7 +615,7 @@ export const StudentsPage: React.FC = () => {
                 selectedKey={enrollSemesterId || null}
                 onSelectionChange={(key) => setEnrollSemesterId(key ? String(key) : '')}
               >
-                <Label>Kỳ học / Khóa học</Label>
+                <Label>Khóa học</Label>
                 <ComboBox.InputGroup>
                   <Input />
                   <ComboBox.Trigger />

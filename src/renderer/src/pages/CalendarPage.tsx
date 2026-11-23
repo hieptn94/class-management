@@ -321,7 +321,7 @@ export const CalendarPage: React.FC = () => {
     setFormError(null)
 
     if (!formSemesterId) {
-      setFormError('Vui lòng chọn kỳ học.')
+      setFormError('Vui lòng chọn khóa học.')
       return
     }
     if (!formClassId) {
@@ -1377,7 +1377,7 @@ export const CalendarPage: React.FC = () => {
                 selectedKey={formSemesterId || null}
                 onSelectionChange={(key) => handleFormSemesterChange(key ? String(key) : '')}
               >
-                <Label>1. Kỳ học áp dụng</Label>
+                <Label>1. Khóa học áp dụng</Label>
                 <ComboBox.InputGroup>
                   <Input />
                   <ComboBox.Trigger />
@@ -1401,7 +1401,7 @@ export const CalendarPage: React.FC = () => {
                 <div className="flex flex-col gap-1.5">
                   <Label>2. Lớp học thực tế</Label>
                   <p className="text-xs text-danger-500">
-                    Chưa có lớp học nào trong kỳ học này. Vui lòng vào trang "Lớp học" để tạo lớp trước!
+                    Chưa có lớp học nào trong khóa học này. Vui lòng vào trang "Lớp học" để tạo lớp trước!
                   </p>
                 </div>
               ) : (

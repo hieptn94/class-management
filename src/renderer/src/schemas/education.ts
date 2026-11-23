@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const semesterSchema = z.object({
-  name: z.string().min(1, 'Vui lòng nhập tên kỳ học'),
+  name: z.string().min(1, 'Vui lòng nhập tên khóa học'),
   year: z.string().optional(),
   status: z.enum(['active', 'upcoming', 'completed', 'continuous']).default('active'),
   color: z.string().default('blue')

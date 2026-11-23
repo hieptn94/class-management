@@ -219,7 +219,7 @@ export const AppLayout: React.FC = () => {
   const handleCreateSemester = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     if (!newSemesterName.trim()) {
-      setCreateSemesterError('Vui lòng nhập tên kỳ học')
+      setCreateSemesterError('Vui lòng nhập tên khóa học')
       return
     }
     setCreateSemesterError(null)
@@ -235,7 +235,7 @@ export const AppLayout: React.FC = () => {
         setNewSemesterName('')
         setNewSemesterYear('')
       } else {
-        setCreateSemesterError(res.error || 'Lỗi khi tạo kỳ học')
+        setCreateSemesterError(res.error || 'Lỗi khi tạo khóa học')
       }
     } finally {
       setIsSubmittingSemester(false)
@@ -528,13 +528,13 @@ export const AppLayout: React.FC = () => {
                   d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
                 />
               </svg>
-              Kỳ học:
+              Khóa học:
             </span>
 
             <div className="w-[200px]">
               <ComboBox
                 fullWidth
-                aria-label="Chọn kỳ học"
+                aria-label="Chọn khóa học"
                 selectedKey={selectedSemesterId}
                 onSelectionChange={(key) => setSelectedSemesterId(key ? String(key) : 'all')}
               >
@@ -544,8 +544,8 @@ export const AppLayout: React.FC = () => {
                 </ComboBox.InputGroup>
                 <ComboBox.Popover>
                   <ListBox>
-                    <ListBox.Item key="all" id="all" textValue="Tất cả kỳ học">
-                      <span className="text-xs font-semibold">Tất cả kỳ học</span>
+                    <ListBox.Item key="all" id="all" textValue="Tất cả khóa học">
+                      <span className="text-xs font-semibold">Tất cả khóa học</span>
                       <ListBox.ItemIndicator />
                     </ListBox.Item>
                     {semesters.map((s) => (
@@ -580,7 +580,7 @@ export const AppLayout: React.FC = () => {
               className="rounded-lg h-8 px-2.5 text-xs text-default-600 hover:text-foreground"
               onPress={() => setShowCreateSemesterModal(true)}
             >
-              + Tạo kỳ mới
+              + Tạo khóa mới
             </Button>
           </div>
 
@@ -607,14 +607,14 @@ export const AppLayout: React.FC = () => {
         {showCreateSemesterModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
             <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-default-200">
-              <h3 className="text-lg font-bold text-foreground">Tạo Kỳ Học Linh Hoạt</h3>
+              <h3 className="text-lg font-bold text-foreground">Tạo Khóa Học Linh Hoạt</h3>
               <p className="text-xs text-default-500 mb-4">
-                Kỳ học có thể độc lập hoặc theo năm, ví dụ: "Kỳ 1", "Khóa Hè 2025", "Lớp K01".
+                Khóa học có thể độc lập hoặc theo năm, ví dụ: "Khóa 1", "Khóa Hè 2025", "Lớp K01".
               </p>
 
               <form onSubmit={handleCreateSemester} className="flex flex-col gap-4">
                 <TextField isRequired fullWidth name="semesterName">
-                  <Label>Tên kỳ học / khóa học</Label>
+                  <Label>Tên khóa học</Label>
                   <Input
                     value={newSemesterName}
                     onChange={(e) => setNewSemesterName(e.target.value)}
@@ -664,7 +664,7 @@ export const AppLayout: React.FC = () => {
                     className="rounded-full px-5 bg-black text-white hover:bg-neutral-800"
                     isPending={isSubmittingSemester}
                   >
-                    Tạo kỳ học
+                    Tạo khóa học
                   </Button>
                 </div>
               </form>

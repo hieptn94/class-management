@@ -38,7 +38,7 @@ export const SemesterProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
     } catch (err) {
-      console.error('Lỗi khi tải danh sách kỳ học:', err)
+      console.error('Lỗi khi tải danh sách khóa học:', err)
     } finally {
       setIsLoading(false)
     }

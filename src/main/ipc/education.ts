@@ -18,7 +18,7 @@ export function registerEducationIpcHandlers(): void {
   const db = getDb()
 
   // ==========================================
-  // 1. SEMESTERS (KỲ HỌC LINH HOẠT)
+  // 1. SEMESTERS (KHÓA HỌC LINH HOẠT)
   // ==========================================
   ipcMain.handle('semesters:list', async () => {
     try {
@@ -46,7 +46,7 @@ export function registerEducationIpcHandlers(): void {
       try {
         const name = payload.name?.trim()
         if (!name) {
-          return { success: false, error: 'Tên kỳ học không được để trống.' }
+          return { success: false, error: 'Tên khóa học không được để trống.' }
         }
 
         const now = new Date().toISOString()
@@ -794,7 +794,7 @@ export function registerEducationIpcHandlers(): void {
           .get()
 
         if (existing) {
-          return { success: false, error: 'Học viên đã được ghi danh vào kỳ học này rồi.' }
+          return { success: false, error: 'Học viên đã được ghi danh vào khóa học này rồi.' }
         }
 
         const newEnrollment = {
