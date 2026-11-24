@@ -140,6 +140,44 @@ const api = {
       ipcRenderer.invoke('schedules:update', payload),
     delete: (payload: { id: string }): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke('schedules:delete', payload)
+  },
+
+  attendance: {
+    getSessionRoster: (payload: { scheduleId: string }): Promise<{
+      success: boolean
+      session?: any
+      roster?: any[]
+      summary?: any
+      error?: string
+    }> => ipcRenderer.invoke('attendance:get-session-roster', payload),
+    save: (payload: {
+      scheduleId: string
+      sessionNotes?: string
+      overallEvaluation?: 'good' | 'pass' | 'fail' | null
+      markCompleted?: boolean
+      records: Array<{
+        studentId: string
+        status: 'present' | 'absent'
+        remarks?: string
+        evaluation?: 'good' | 'pass' | 'fail' | null
+      }>
+    }): Promise<{ success: boolean; savedCount?: number; message?: string; error?: string }> =>
+      ipcRenderer.invoke('attendance:save', payload),
+    changeTeacher: (payload: {
+      scheduleId: string
+      newTeacherProfileId: string
+    }): Promise<{ success: boolean; teacherName?: string; message?: string; error?: string }> =>
+      ipcRenderer.invoke('attendance:change-teacher', payload),
+    listClassSessions: (payload: { classId?: string; semesterId?: string }): Promise<{
+      success: boolean
+      sessions: any[]
+      error?: string
+    }> => ipcRenderer.invoke('attendance:list-class-sessions', payload)
+  },
+
+  teachers: {
+    list: (): Promise<{ success: boolean; teachers: any[]; error?: string }> =>
+      ipcRenderer.invoke('teachers:list')
   }
 }
 

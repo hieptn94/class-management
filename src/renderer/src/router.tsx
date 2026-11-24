@@ -136,6 +136,10 @@ const analyticsRoute = createRoute({
 const attendanceRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/attendance',
+  validateSearch: (search: Record<string, unknown>): { scheduleId?: string; classId?: string } => ({
+    scheduleId: (search.scheduleId as string) || undefined,
+    classId: (search.classId as string) || undefined
+  }),
   component: AttendancePage
 })
 

@@ -114,13 +114,18 @@ export interface SessionScheduleItem {
   endTime: string // HH:MM
   room?: string | null
   status: 'scheduled' | 'completed' | 'cancelled'
+  evaluation?: 'good' | 'pass' | 'fail' | null
   notes?: string | null
+  teacherId?: string | null
+  teacherName?: string | null
+  canChangeTeacher?: boolean
   createdAt: string
   // From lesson
   lessonTitle: string
   lessonOrder: number
   lessonType: 'theory' | 'practice' | 'exam'
   lessonSessionCount: number
+  lessonDescription?: string | null
   // From class, subject, semester, curriculum
   className: string
   classCode: string
@@ -131,6 +136,35 @@ export interface SessionScheduleItem {
   subjectColor?: string | null
   curriculumName?: string | null
   curriculumCode?: string | null
+}
+
+export interface AttendanceRosterItem {
+  studentId: string
+  studentName: string
+  attendanceId?: string | null
+  status: 'present' | 'absent'
+  remarks: string
+  evaluation?: 'good' | 'pass' | 'fail' | null
+  isRecorded: boolean
+}
+
+export interface AttendanceSummary {
+  totalStudents: number
+  presentCount: number
+  absentCount: number
+  goodCount: number
+  passCount: number
+  failCount: number
+  attendanceRate: number
+  isCompleted: boolean
+}
+
+export interface TeacherProfile {
+  id: string
+  fullName: string
+  phone?: string | null
+  email?: string | null
+  notes?: string | null
 }
 
 export interface IElectronAPI {
@@ -327,6 +361,39 @@ export interface IElectronAPI {
       status?: 'scheduled' | 'completed' | 'cancelled'
     }) => Promise<{ success: boolean; error?: string }>
     delete: (payload: { id: string }) => Promise<{ success: boolean; error?: string }>
+  }
+  attendance: {
+    getSessionRoster: (payload: { scheduleId: string }) => Promise<{
+      success: boolean
+      session?: SessionScheduleItem
+      roster?: AttendanceRosterItem[]
+      summary?: AttendanceSummary
+      error?: string
+    }>
+    save: (payload: {
+      scheduleId: string
+      sessionNotes?: string
+      overallEvaluation?: 'good' | 'pass' | 'fail' | null
+      markCompleted?: boolean
+      records: Array<{
+        studentId: string
+        status: 'present' | 'absent'
+        remarks?: string
+        evaluation?: 'good' | 'pass' | 'fail' | null
+      }>
+    }) => Promise<{ success: boolean; savedCount?: number; message?: string; error?: string }>
+    changeTeacher: (payload: {
+      scheduleId: string
+      newTeacherProfileId: string
+    }): Promise<{ success: boolean; teacherName?: string; message?: string; error?: string }>
+    listClassSessions: (payload: { classId?: string; semesterId?: string }) => Promise<{
+      success: boolean
+      sessions: any[]
+      error?: string
+    }>
+  }
+  teachers: {
+    list: () => Promise<{ success: boolean; teachers: TeacherProfile[]; error?: string }>
   }
 }
 

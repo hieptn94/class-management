@@ -919,7 +919,7 @@ export const CalendarPage: React.FC = () => {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
-                                setSelectedScheduleDetail(schedule)
+                                navigate({ to: '/attendance', search: { scheduleId: schedule.id } })
                               }}
                               className={`w-full text-left px-1.5 py-0.5 rounded-md text-[11px] font-medium border truncate transition-opacity hover:opacity-90 flex items-center gap-1.5 ${color.chip}`}
                               title={`${schedule.startTime} - ${formatScheduleTitle(schedule)}`}
@@ -1059,7 +1059,7 @@ export const CalendarPage: React.FC = () => {
                               key={schedule.id}
                               onClick={(e) => {
                                 e.stopPropagation()
-                                setSelectedScheduleDetail(schedule)
+                                navigate({ to: '/attendance', search: { scheduleId: schedule.id } })
                               }}
                               style={{ top: `${topPx}px`, height: `${heightPx}px` }}
                               className={`absolute inset-x-1 z-10 p-2 rounded-lg border-l-4 shadow-2xs cursor-pointer transition-all hover:shadow-md overflow-hidden ${color.bg} ${color.border}`}
@@ -1182,7 +1182,7 @@ export const CalendarPage: React.FC = () => {
                         key={schedule.id}
                         onClick={(e) => {
                           e.stopPropagation()
-                          setSelectedScheduleDetail(schedule)
+                          navigate({ to: '/attendance', search: { scheduleId: schedule.id } })
                         }}
                         style={{ top: `${topPx}px`, height: `${heightPx}px` }}
                         className={`absolute left-4 right-8 z-10 p-3 rounded-xl border-l-4 shadow-sm cursor-pointer transition-all hover:shadow-md flex flex-col justify-between ${color.bg} ${color.border}`}

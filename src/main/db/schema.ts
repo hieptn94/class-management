@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 
 // 1. Tài khoản đăng nhập
@@ -157,6 +157,8 @@ export const sessionSchedules = sqliteTable('session_schedules', {
     .notNull()
     .references(() => subjects.id, { onDelete: 'cascade' }),
   curriculumId: text('curriculum_id').references(() => curricula.id, { onDelete: 'set null' }),
+  teacherId: text('teacher_id').references(() => profiles.id, { onDelete: 'set null' }),
+  teacherName: text('teacher_name'),
   date: text('date').notNull(), // "YYYY-MM-DD"
   startTime: text('start_time').notNull(), // "HH:MM"
   endTime: text('end_time').notNull(), // "HH:MM"
@@ -164,10 +166,35 @@ export const sessionSchedules = sqliteTable('session_schedules', {
   status: text('status', { enum: ['scheduled', 'completed', 'cancelled'] })
     .notNull()
     .default('scheduled'),
+  evaluation: text('evaluation', { enum: ['good', 'pass', 'fail'] }), // Đánh giá tổng thể buổi học
   notes: text('notes'),
   createdAt: text('created_at').notNull().default(sql`(CURRENT_TIMESTAMP)`),
   updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
 })
+
+// 12. Điểm danh & Đánh giá học viên (Attendance & Evaluations)
+export const attendances = sqliteTable(
+  'attendances',
+  {
+    id: text('id').primaryKey(),
+    scheduleId: text('schedule_id')
+      .notNull()
+      .references(() => sessionSchedules.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => students.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['present', 'absent'] })
+      .notNull()
+      .default('present'),
+    evaluation: text('evaluation', { enum: ['good', 'pass', 'fail'] }),
+    remarks: text('remarks'), // Ghi chú cá nhân (Optional khi có mặt, Bắt buộc lý do khi vắng)
+    createdAt: text('created_at').notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
+  },
+  (table) => [
+    uniqueIndex('schedule_student_unique_idx').on(table.scheduleId, table.studentId)
+  ]
+)
 
 // TypeScript types
 export type Account = typeof accounts.$inferSelect
@@ -192,3 +219,5 @@ export type Lesson = typeof lessons.$inferSelect
 export type NewLesson = typeof lessons.$inferInsert
 export type SessionSchedule = typeof sessionSchedules.$inferSelect
 export type NewSessionSchedule = typeof sessionSchedules.$inferInsert
+export type Attendance = typeof attendances.$inferSelect
+export type NewAttendance = typeof attendances.$inferInsert
