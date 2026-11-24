@@ -7,10 +7,12 @@ import {
   LessonItem
 } from '../../../../preload'
 import { useSemester } from '../context/SemesterContext'
+import { useAuth } from '../context/AuthContext'
 
 type ViewMode = 'day' | 'week' | 'month'
 
 export const CalendarPage: React.FC = () => {
+  const { user } = useAuth()
   const { selectedSemesterId, selectedSemester, semesters } = useSemester()
   const navigate = useNavigate()
 
@@ -353,7 +355,9 @@ export const CalendarPage: React.FC = () => {
         endTime: sessionEndTime,
         room: sessionRoom.trim() || undefined,
         notes: sessionNotes.trim() || undefined,
-        status: 'scheduled'
+        status: 'scheduled',
+        teacherId: user?.profileId || user?.id,
+        teacherName: user?.fullName
       })
 
       if (res.success) {

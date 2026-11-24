@@ -178,6 +178,23 @@ const api = {
   teachers: {
     list: (): Promise<{ success: boolean; teachers: any[]; error?: string }> =>
       ipcRenderer.invoke('teachers:list')
+  },
+
+  analytics: {
+    getTeachingWorkload: (filters?: {
+      teacherId?: string
+      semesterId?: string
+      classId?: string
+      status?: 'all' | 'completed' | 'scheduled'
+      startDate?: string
+      endDate?: string
+    }): Promise<{
+      success: boolean
+      summary?: any
+      breakdown?: any
+      subjects?: any[]
+      error?: string
+    }> => ipcRenderer.invoke('analytics:get-teaching-workload', filters)
   }
 }
 

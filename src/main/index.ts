@@ -7,6 +7,7 @@ import { registerStudentsIpcHandlers } from './ipc/students'
 import { registerEducationIpcHandlers } from './ipc/education'
 import { registerClassesAndSessionsIpcHandlers } from './ipc/classesAndSessions'
 import { registerAttendanceIpcHandlers } from './ipc/attendance'
+import { registerAnalyticsIpcHandlers } from './ipc/analytics'
 
 function createWindow(): void {
   const preloadPath = existsSync(join(__dirname, '../preload/index.mjs'))
@@ -60,6 +61,9 @@ app.whenReady().then(() => {
 
   // Register Attendance and Teacher handlers
   registerAttendanceIpcHandlers()
+
+  // Register Analytics handlers
+  registerAnalyticsIpcHandlers()
 
   createWindow()
 

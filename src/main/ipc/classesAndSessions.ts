@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import crypto from 'node:crypto'
-import { eq, desc, asc, and, gte, lte } from 'drizzle-orm'
+import { eq, desc, asc, and, gte, lte, or } from 'drizzle-orm'
 import { getDb } from '../db'
 import {
   classes,
@@ -8,7 +8,8 @@ import {
   sessionSchedules,
   subjects,
   semesters,
-  curricula
+  curricula,
+  profiles
 } from '../db/schema'
 
 export function registerClassesAndSessionsIpcHandlers(): void {
@@ -337,6 +338,8 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         room?: string
         notes?: string
         status?: 'scheduled' | 'completed' | 'cancelled'
+        teacherId?: string
+        teacherName?: string
       }
     ) => {
       try {
@@ -358,6 +361,29 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         const curriculumId = payload.curriculumId || parentClass.curriculumId || null
         const sessionIndex = Math.max(1, Number(payload.sessionIndex) || 1)
 
+        let teacherId = payload.teacherId || null
+        let teacherName = payload.teacherName || null
+
+        if (teacherId) {
+          const matchedProfile = db
+            .select({ id: profiles.id, fullName: profiles.fullName })
+            .from(profiles)
+            .where(or(eq(profiles.id, teacherId), eq(profiles.accountId, teacherId)))
+            .get()
+          if (matchedProfile) {
+            teacherId = matchedProfile.id
+            teacherName = teacherName || matchedProfile.fullName
+          }
+        } else {
+          const defaultProfile =
+            db.select().from(profiles).where(eq(profiles.fullName, 'Quản trị viên Hệ thống')).get() ||
+            db.select().from(profiles).get()
+          if (defaultProfile) {
+            teacherId = defaultProfile.id
+            teacherName = defaultProfile.fullName
+          }
+        }
+
         const now = new Date().toISOString()
         const newSchedule = {
           id: crypto.randomUUID(),
@@ -373,6 +399,8 @@ export function registerClassesAndSessionsIpcHandlers(): void {
           room: payload.room?.trim() || parentClass.room || null,
           notes: payload.notes?.trim() || null,
           status: payload.status || 'scheduled',
+          teacherId,
+          teacherName,
           createdAt: now,
           updatedAt: now
         }

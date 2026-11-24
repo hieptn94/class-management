@@ -76,6 +76,7 @@ export function registerAuthIpcHandlers(): void {
 
         currentUser = {
           id: accountId,
+          profileId,
           phone: normalizedPhone,
           fullName: fullName.trim()
         }
@@ -119,6 +120,7 @@ export function registerAuthIpcHandlers(): void {
 
         currentUser = {
           id: account.id,
+          profileId: profile?.id,
           phone: account.username,
           fullName: profile?.fullName || ''
         }

@@ -1,5 +1,6 @@
 export interface User {
   id: string
+  profileId?: string
   phone: string
   fullName: string
 }
@@ -350,6 +351,8 @@ export interface IElectronAPI {
       room?: string
       notes?: string
       status?: 'scheduled' | 'completed' | 'cancelled'
+      teacherId?: string
+      teacherName?: string
     }) => Promise<{ success: boolean; schedule?: any; error?: string }>
     update: (payload: {
       id: string
@@ -395,6 +398,75 @@ export interface IElectronAPI {
   teachers: {
     list: () => Promise<{ success: boolean; teachers: TeacherProfile[]; error?: string }>
   }
+  analytics: {
+    getTeachingWorkload: (filters?: {
+      teacherId?: string
+      semesterId?: string
+      classId?: string
+      status?: 'all' | 'completed' | 'scheduled'
+      startDate?: string
+      endDate?: string
+    }) => Promise<TeachingWorkloadResult>
+  }
+}
+
+export interface TeachingWorkloadSummary {
+  totalSessions: number
+  completedSessions: number
+  scheduledSessions: number
+  totalRawMinutes: number
+  totalRawHours: number
+  totalPeriods: number
+  totalConvertedHours: number
+  totalConvertedPeriods: number
+  averageMultiplier: number
+  nonStandardCount: number
+}
+
+export interface WorkloadTypeDetail {
+  count: number
+  rawMinutes: number
+  rawHours: number
+  periods: number
+  convertedHours: number
+  convertedPeriods: number
+  dayMinutes: number
+  nightMinutes: number
+  dayHours: number
+  nightHours: number
+  dayPeriods: number
+  nightPeriods: number
+  percentage: number
+}
+
+export interface SubjectWorkloadItem {
+  subjectId: string
+  subjectCode: string
+  subjectName: string
+  subjectColor: string
+  sessionCount: number
+  rawHours: number
+  periods: number
+  convertedHours: number
+  convertedPeriods: number
+  theoryHours: number
+  theoryConvertedHours: number
+  practiceHours: number
+  practiceConvertedHours: number
+  examHours: number
+  examConvertedHours: number
+}
+
+export interface TeachingWorkloadResult {
+  success: boolean
+  summary?: TeachingWorkloadSummary
+  breakdown?: {
+    theory: WorkloadTypeDetail
+    practice: WorkloadTypeDetail
+    exam: WorkloadTypeDetail
+  }
+  subjects?: SubjectWorkloadItem[]
+  error?: string
 }
 
 declare global {
