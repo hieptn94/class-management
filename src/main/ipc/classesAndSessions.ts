@@ -87,7 +87,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         if (!code) return { success: false, error: 'Mã lớp không được để trống.' }
         if (!name) return { success: false, error: 'Tên lớp không được để trống.' }
         if (!payload.semesterId) return { success: false, error: 'Vui lòng chọn khóa học.' }
-        if (!payload.subjectId) return { success: false, error: 'Vui lòng chọn môn học cho lớp học này.' }
+        if (!payload.subjectId) return { success: false, error: 'Vui lòng chọn học phần cho lớp học này.' }
 
         // Check unique code
         const existing = db.select().from(classes).where(eq(classes.code, code)).get()

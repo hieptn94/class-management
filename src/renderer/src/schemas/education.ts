@@ -10,10 +10,10 @@ export const semesterSchema = z.object({
 export const subjectSchema = z.object({
   code: z
     .string()
-    .min(1, 'Vui lòng nhập mã môn')
-    .min(2, 'Mã môn phải có ít nhất 2 ký tự')
+    .min(1, 'Vui lòng nhập học phần')
+    .min(2, 'Học phần phải có ít nhất 2 ký tự')
     .transform((val) => val.toUpperCase()),
-  name: z.string().min(1, 'Vui lòng nhập tên môn học').min(2, 'Tên môn phải có ít nhất 2 ký tự'),
+  name: z.string().min(1, 'Vui lòng nhập đối tượng').min(2, 'Đối tượng phải có ít nhất 2 ký tự'),
   periods: z.number().min(1, 'Số buổi tối thiểu là 1').default(30),
   color: z.string().default('emerald')
 })

@@ -970,7 +970,7 @@ export const AnalyticsPage: React.FC = () => {
       <Card className="rounded-3xl border border-default-200/70 bg-white dark:bg-default-100/40 shadow-xs overflow-hidden">
         <div className="p-5 border-b border-default-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-foreground">Chi tiết Khối lượng theo Môn học</h3>
+            <h3 className="text-base font-bold text-foreground">Chi tiết Khối lượng theo Học phần</h3>
             <p className="text-xs text-default-500">
               Bảng kê số giờ dạy thực tế, số tiết và giờ quy chuẩn tương ứng từng học phần
             </p>
@@ -979,7 +979,7 @@ export const AnalyticsPage: React.FC = () => {
           {/* Search box */}
           <div className="w-full sm:w-64">
             <Input
-              aria-label="Tìm môn học"
+              aria-label="Tìm học phần"
               className="rounded-xl border-default-200 h-9 text-xs"
               value={subjectSearch}
               onChange={(e) => setSubjectSearch(e.target.value)}
@@ -991,7 +991,7 @@ export const AnalyticsPage: React.FC = () => {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-default-100 bg-default-50/60 text-default-500 font-semibold">
-                <th className="py-3 px-4">Mã & Tên môn học</th>
+                <th className="py-3 px-4">Học phần & Đối tượng</th>
                 <th className="py-3 px-4 text-center">Số ca</th>
                 <th className="py-3 px-4 text-right">Giờ thực tế</th>
                 <th className="py-3 px-4 text-right">Số tiết thực</th>

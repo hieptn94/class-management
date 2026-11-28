@@ -139,6 +139,22 @@ export function registerEducationIpcHandlers(): void {
     }
   })
 
+  ipcMain.handle('subjects:get-by-id', async (_event, payload: { id: string }) => {
+    try {
+      if (!payload?.id) {
+        return { success: false, error: 'Thiếu ID học phần.' }
+      }
+      const subject = db.select().from(subjects).where(eq(subjects.id, payload.id)).get()
+      if (!subject) {
+        return { success: false, error: 'Không tìm thấy học phần.' }
+      }
+      return { success: true, subject }
+    } catch (error) {
+      console.error('Error fetching subject by id:', error)
+      return { success: false, error: (error as Error).message }
+    }
+  })
+
   ipcMain.handle(
     'subjects:create',
     async (
@@ -156,12 +172,12 @@ export function registerEducationIpcHandlers(): void {
         const name = payload.name?.trim()
 
         if (!code || !name) {
-          return { success: false, error: 'Mã môn và tên môn học không được để trống.' }
+          return { success: false, error: 'Học phần và đối tượng không được để trống.' }
         }
 
         const existing = db.select().from(subjects).where(eq(subjects.code, code)).get()
         if (existing) {
-          return { success: false, error: `Mã môn "${code}" đã tồn tại.` }
+          return { success: false, error: `Học phần "${code}" đã tồn tại.` }
         }
 
         const now = new Date().toISOString()
@@ -273,7 +289,7 @@ export function registerEducationIpcHandlers(): void {
       try {
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = await dialog.showOpenDialog(focusedWindow || undefined, {
-          title: 'Chọn file danh sách môn học (CSV hoặc Excel)',
+          title: 'Chọn file danh sách học phần (CSV hoặc Excel)',
           buttonLabel: 'Nhập file',
           properties: ['openFile'],
           filters: [
@@ -308,6 +324,7 @@ export function registerEducationIpcHandlers(): void {
         let startRowIndex = 0
 
         const headerPatternsName = [
+          'đối tượng',
           'tên môn',
           'tên môn học',
           'môn học',
@@ -319,6 +336,7 @@ export function registerEducationIpcHandlers(): void {
           'name'
         ]
         const headerPatternsCode = [
+          'học phần',
           'mã môn',
           'mã môn học',
           'mã',
@@ -561,7 +579,7 @@ export function registerEducationIpcHandlers(): void {
         if (importedSubjectsCount === 0) {
           return {
             success: false,
-            error: 'Không tìm thấy môn học hợp lệ trong file đã chọn.'
+            error: 'Không tìm thấy học phần hợp lệ trong file đã chọn.'
           }
         }
 

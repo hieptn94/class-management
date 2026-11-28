@@ -120,7 +120,7 @@ export const CurriculaPage: React.FC = () => {
     if (res.success) {
       setStatusMessage({
         type: 'success',
-        text: 'Đã gán môn học vào giai đoạn thành công!'
+        text: 'Đã gán học phần vào giai đoạn thành công!'
       })
       setAssigningStage(null)
       if (selectedCurriculumId) {
@@ -129,7 +129,7 @@ export const CurriculaPage: React.FC = () => {
     } else {
       setStatusMessage({
         type: 'error',
-        text: res.error || 'Lỗi khi gán môn học vào đối tượng đào tạo.'
+        text: res.error || 'Lỗi khi gán học phần vào đối tượng đào tạo.'
       })
     }
   }
@@ -379,7 +379,7 @@ export const CurriculaPage: React.FC = () => {
           </div>
           <h3 className="font-bold text-base text-foreground">Chưa có đối tượng đào tạo nào</h3>
           <p className="text-xs text-default-500 max-w-sm">
-            Tạo đối tượng đào tạo mới để nhóm các môn học theo từng giai đoạn (Stage 1, Stage 2...).
+            Tạo đối tượng đào tạo mới để nhóm các học phần theo từng giai đoạn (Stage 1, Stage 2...).
           </p>
           <Button
             size="sm"
@@ -469,7 +469,7 @@ export const CurriculaPage: React.FC = () => {
 
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-default-500 font-medium">
-                      Tổng số: <strong>{currentSubjects.length}</strong> môn ({totalPeriods} buổi)
+                      Tổng số: <strong>{currentSubjects.length}</strong> học phần
                     </span>
                     <Button
                       size="sm"
@@ -518,7 +518,7 @@ export const CurriculaPage: React.FC = () => {
                                   Giai đoạn {stageNum}
                                 </h4>
                                 <span className="text-xs text-default-400">
-                                  • {stageSubjects.length} môn ({stagePeriods} buổi)
+                                  • {stageSubjects.length} học phần
                                 </span>
                               </div>
 
@@ -537,7 +537,7 @@ export const CurriculaPage: React.FC = () => {
                                   }
                                 }}
                               >
-                                {isCurrentlyAssigning ? 'Đóng' : '+ Gán môn học'}
+                                {isCurrentlyAssigning ? 'Đóng' : '+ Gán học phần'}
                               </Button>
                             </div>
 
@@ -545,19 +545,19 @@ export const CurriculaPage: React.FC = () => {
                             {isCurrentlyAssigning && (
                               <div className="p-4 rounded-xl bg-white border border-default-200 shadow-xs flex flex-col gap-3">
                                 <span className="text-xs font-bold text-foreground">
-                                  Gán môn học vào Giai đoạn {stageNum}
+                                  Gán học phần vào Giai đoạn {stageNum}
                                 </span>
 
                                 {subjectsList.length === 0 ? (
                                   <p className="text-xs text-danger-500">
-                                    Chưa có môn học nào trong danh mục. Vui lòng vào trang "Môn học" để tạo trước!
+                                    Chưa có học phần nào trong danh mục. Vui lòng vào trang "Học phần" để tạo trước!
                                   </p>
                                 ) : (
                                   <div className="flex flex-col sm:flex-row items-center gap-3">
                                     <div className="w-full sm:flex-1">
                                       <ComboBox
                                         fullWidth
-                                        aria-label="Chọn môn học để gán"
+                                        aria-label="Chọn học phần để gán"
                                         selectedKey={selectedSubjectToAssign || null}
                                         onSelectionChange={(key) => setSelectedSubjectToAssign(key ? String(key) : '')}
                                       >
@@ -568,10 +568,9 @@ export const CurriculaPage: React.FC = () => {
                                         <ComboBox.Popover>
                                           <ListBox>
                                             {subjectsList.map((s) => (
-                                              <ListBox.Item key={s.id} id={s.id} textValue={`[${s.code}] ${s.name} (${s.periods} buổi)`}>
+                                              <ListBox.Item key={s.id} id={s.id} textValue={`[${s.code}] ${s.name}`}>
                                                 <div className="flex flex-col text-xs">
                                                   <span className="font-semibold">[{s.code}] {s.name}</span>
-                                                  <span className="text-[11px] text-neutral-500">{s.periods} buổi học</span>
                                                 </div>
                                                 <ListBox.ItemIndicator />
                                               </ListBox.Item>
@@ -597,7 +596,7 @@ export const CurriculaPage: React.FC = () => {
                                       className="rounded-full px-4 h-9 bg-black text-white hover:bg-neutral-800 text-xs shrink-0"
                                       onPress={handleAssignSubject}
                                     >
-                                      Lưu gán môn
+                                      Lưu gán học phần
                                     </Button>
                                   </div>
                                 )}
@@ -607,7 +606,7 @@ export const CurriculaPage: React.FC = () => {
                             {/* Subjects List in Stage */}
                             {stageSubjects.length === 0 ? (
                               <p className="text-xs text-default-400 italic py-1 px-1">
-                                Chưa có môn học nào trong giai đoạn này.
+                                Chưa có học phần nào trong giai đoạn này.
                               </p>
                             ) : (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -625,7 +624,6 @@ export const CurriculaPage: React.FC = () => {
                                           {sub.subjectName}
                                         </span>
                                         <span className="text-[11px] text-default-400">
-                                          {sub.subjectPeriods} buổi •{' '}
                                           {sub.isRequired ? 'Bắt buộc' : 'Tự chọn'}
                                         </span>
                                       </div>

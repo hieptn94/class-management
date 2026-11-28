@@ -113,7 +113,7 @@ export const AppLayout: React.FC = () => {
   const secondaryNavItems: NavItem[] = [
     {
       id: 'subjects',
-      label: 'Môn học',
+      label: 'Học phần',
       sublabel: 'Subjects',
       to: '/subjects',
       icon: (

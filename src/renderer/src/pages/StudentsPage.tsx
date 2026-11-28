@@ -483,7 +483,7 @@ export const StudentsPage: React.FC = () => {
                             {enr.curriculumName}
                           </span>
                         ) : (
-                          <span className="text-default-400 italic">Môn học tự chọn</span>
+                          <span className="text-default-400 italic">Học phần tự chọn</span>
                         )}
                       </td>
                       <td className="px-6 py-4 text-default-500">

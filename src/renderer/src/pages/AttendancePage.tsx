@@ -688,7 +688,7 @@ export const AttendancePage: React.FC = () => {
               selectedKey={selectedScheduleId || null}
               onSelectionChange={(key) => setSelectedScheduleId(key ? String(key) : '')}
             >
-              <Label>Buổi học trên lịch</Label>
+              <Label>Lịch học</Label>
               <ComboBox.InputGroup>
                 <Input />
                 <ComboBox.Trigger />

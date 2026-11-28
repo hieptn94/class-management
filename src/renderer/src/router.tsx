@@ -21,6 +21,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage'
 import { AttendancePage } from './pages/AttendancePage'
 import { GradesPage } from './pages/GradesPage'
 import { SubjectsPage } from './pages/SubjectsPage'
+import { SubjectDetailPage } from './pages/SubjectDetailPage'
 import { CurriculaPage } from './pages/CurriculaPage'
 
 function RootComponent(): React.JSX.Element {
@@ -155,6 +156,12 @@ const subjectsRoute = createRoute({
   component: SubjectsPage
 })
 
+const subjectDetailRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/subjects/$subjectId',
+  component: SubjectDetailPage
+})
+
 const curriculaRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/curricula',
@@ -176,6 +183,7 @@ const routeTree = rootRoute.addChildren([
     attendanceRoute,
     gradesRoute,
     subjectsRoute,
+    subjectDetailRoute,
     curriculaRoute
   ])
 ])

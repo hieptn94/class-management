@@ -102,7 +102,7 @@ export const ClassesPage: React.FC = () => {
       return
     }
     if (!newClassSubjectId) {
-      setFormError('Vui lòng chọn môn học cho lớp học này.')
+      setFormError('Vui lòng chọn học phần cho lớp học này.')
       return
     }
 
@@ -348,7 +348,7 @@ export const ClassesPage: React.FC = () => {
                     </span>
                   ) : item.subjectName ? (
                     <span className="text-[11px] font-medium opacity-90 truncate">
-                      Môn: {item.subjectName} ({item.subjectPeriods || 30} buổi)
+                      Học phần: {item.subjectName}
                     </span>
                   ) : (
                     <span className="text-[11px] opacity-80">Lớp học độc lập</span>
@@ -588,9 +588,9 @@ export const ClassesPage: React.FC = () => {
               {/* Subject Selection (Required ComboBox) */}
               {subjectsList.length === 0 ? (
                 <div className="flex flex-col gap-1.5">
-                  <Label>Môn học triển khai (Bắt buộc)</Label>
+                  <Label>Học phần triển khai (Bắt buộc)</Label>
                   <p className="text-xs text-danger-500">
-                    Chưa có môn học nào. Vui lòng vào trang "Môn học" để tạo môn học trước!
+                    Chưa có học phần nào. Vui lòng vào trang "Học phần" để tạo học phần trước!
                   </p>
                 </div>
               ) : (
@@ -609,7 +609,7 @@ export const ClassesPage: React.FC = () => {
                     }
                   }}
                 >
-                  <Label>Môn học triển khai (Bắt buộc)</Label>
+                  <Label>Học phần triển khai (Bắt buộc)</Label>
                   <ComboBox.InputGroup>
                     <Input />
                     <ComboBox.Trigger />
@@ -617,10 +617,9 @@ export const ClassesPage: React.FC = () => {
                   <ComboBox.Popover>
                     <ListBox>
                       {subjectsList.map((sub) => (
-                        <ListBox.Item key={sub.id} id={sub.id} textValue={`[${sub.code}] ${sub.name} (${sub.periods} buổi)`}>
+                        <ListBox.Item key={sub.id} id={sub.id} textValue={`[${sub.code}] ${sub.name}`}>
                           <div className="flex flex-col text-xs">
                             <span className="font-semibold">[{sub.code}] {sub.name}</span>
-                            <span className="text-[11px] text-neutral-500">{sub.periods} buổi học</span>
                           </div>
                           <ListBox.ItemIndicator />
                         </ListBox.Item>

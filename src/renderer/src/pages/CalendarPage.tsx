@@ -1262,7 +1262,7 @@ export const CalendarPage: React.FC = () => {
                 )}
               </h3>
               <p className="text-xs text-neutral-500 font-medium mt-0.5">
-                Môn học: {selectedScheduleDetail.subjectName}
+                Học phần: {selectedScheduleDetail.subjectName}
               </p>
               <p className="text-xs text-neutral-500">
                 Bài {selectedScheduleDetail.lessonOrder}: {selectedScheduleDetail.lessonTitle}
@@ -1371,7 +1371,7 @@ export const CalendarPage: React.FC = () => {
           <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl border border-neutral-200">
             <h3 className="text-lg font-bold text-neutral-900">Xếp Lịch Bài Học Lên Lịch</h3>
             <p className="text-xs text-neutral-500 mb-4">
-              Xếp buổi học thực tế dựa trên danh mục bài học và buổi dạy mẫu trong giáo trình.
+              Xếp buổi học thực tế dựa trên danh mục bài học trong giáo trình.
             </p>
 
             <form onSubmit={handleCreateSchedule} className="flex flex-col gap-4">
@@ -1441,9 +1441,9 @@ export const CalendarPage: React.FC = () => {
                 return (
                   <div className="flex flex-col gap-1 p-3 rounded-xl bg-neutral-50 border border-neutral-200/80 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-neutral-500">Môn học triển khai:</span>
+                      <span className="text-neutral-500">Học phần triển khai:</span>
                       <span className="font-bold text-neutral-900">
-                        [{sel.subjectCode || 'MÔN'}] {sel.subjectName || 'Chưa gán môn'}
+                        [{sel.subjectCode || 'HỌC PHẦN'}] {sel.subjectName || 'Chưa gán học phần'}
                       </span>
                     </div>
                     {sel.curriculumName && (
@@ -1466,10 +1466,10 @@ export const CalendarPage: React.FC = () => {
                   </p>
                 ) : availableLessons.length === 0 ? (
                   <>
-                    <Label>3. Bài học & Buổi học trong giáo trình môn</Label>
+                    <Label>3. Bài học trong giáo trình</Label>
                     <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                      Môn học này chưa có bài học nào trong giáo trình. Vui lòng vào trang{' '}
-                      <strong>Môn học</strong> để thêm bài học (Lý thuyết / Thực hành / Kiểm tra)
+                      Học phần này chưa có bài học nào trong giáo trình. Vui lòng vào trang{' '}
+                      <strong>Học phần</strong> để thêm bài học (Lý thuyết / Thực hành / Kiểm tra)
                       trước khi xếp lịch!
                     </div>
                   </>
@@ -1485,7 +1485,7 @@ export const CalendarPage: React.FC = () => {
                       }
                     }}
                   >
-                    <Label>3. Bài học & Buổi học trong giáo trình môn</Label>
+                    <Label>3. Bài học trong giáo trình</Label>
                     <ComboBox.InputGroup>
                       <Input />
                       <ComboBox.Trigger />

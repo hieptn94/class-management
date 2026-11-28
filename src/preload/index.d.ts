@@ -223,6 +223,7 @@ export interface IElectronAPI {
   }
   subjects: {
     list: () => Promise<{ success: boolean; subjects: Subject[]; error?: string }>
+    getById: (payload: { id: string }) => Promise<{ success: boolean; subject?: Subject; error?: string }>
     create: (payload: {
       code: string
       name: string

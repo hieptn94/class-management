@@ -62,6 +62,8 @@ const api = {
   subjects: {
     list: (): Promise<{ success: boolean; subjects: any[]; error?: string }> =>
       ipcRenderer.invoke('subjects:list'),
+    getById: (payload: { id: string }): Promise<{ success: boolean; subject?: any; error?: string }> =>
+      ipcRenderer.invoke('subjects:get-by-id', payload),
     create: (payload: any): Promise<{ success: boolean; subject?: any; error?: string }> =>
       ipcRenderer.invoke('subjects:create', payload),
     update: (payload: any): Promise<{ success: boolean; error?: string }> =>
