@@ -217,7 +217,8 @@ export interface IElectronAPI {
       endDate?: string
       status?: 'active' | 'upcoming' | 'completed' | 'continuous'
       color?: string
-    }) => Promise<{ success: boolean; error?: string }>
+      cascadeCompleteClasses?: boolean
+    }) => Promise<{ success: boolean; semester?: Semester; error?: string }>
     delete: (payload: { id: string }) => Promise<{ success: boolean; error?: string }>
   }
   subjects: {

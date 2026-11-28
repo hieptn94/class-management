@@ -83,11 +83,13 @@ export function registerEducationIpcHandlers(): void {
         endDate?: string
         status?: 'active' | 'upcoming' | 'completed' | 'continuous'
         color?: string
+        cascadeCompleteClasses?: boolean
       }
     ) => {
       try {
-        const { id, ...data } = payload
-        const updateData: Record<string, any> = { updatedAt: new Date().toISOString() }
+        const { id, cascadeCompleteClasses, ...data } = payload
+        const now = new Date().toISOString()
+        const updateData: Record<string, any> = { updatedAt: now }
 
         if (data.name !== undefined) updateData.name = data.name.trim()
         if (data.year !== undefined) updateData.year = data.year.trim()
@@ -97,7 +99,16 @@ export function registerEducationIpcHandlers(): void {
         if (data.color !== undefined) updateData.color = data.color
 
         db.update(semesters).set(updateData).where(eq(semesters.id, id)).run()
-        return { success: true }
+
+        if (data.status === 'completed' && cascadeCompleteClasses) {
+          db.update(classes)
+            .set({ status: 'completed', updatedAt: now })
+            .where(eq(classes.semesterId, id))
+            .run()
+        }
+
+        const updated = db.select().from(semesters).where(eq(semesters.id, id)).get()
+        return { success: true, semester: updated }
       } catch (error) {
         console.error('Error updating semester:', error)
         return { success: false, error: (error as Error).message }

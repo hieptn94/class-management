@@ -205,9 +205,23 @@ export const AppLayout: React.FC = () => {
     return currentPath === to || (to === '/calendar' && currentPath === '/')
   }
 
-  const { semesters, selectedSemesterId, selectedSemester, setSelectedSemesterId, createSemester } =
-    useSemester()
+  const {
+    semesters,
+    selectedSemesterId,
+    selectedSemester,
+    setSelectedSemesterId,
+    createSemester,
+    completeSemester,
+    reopenSemester,
+    deleteSemester
+  } = useSemester()
   const [showCreateSemesterModal, setShowCreateSemesterModal] = useState(false)
+  const [showManageSemestersModal, setShowManageSemestersModal] = useState(false)
+  const [showCompleteConfirmModal, setShowCompleteConfirmModal] = useState(false)
+  const [targetCompleteSemester, setTargetCompleteSemester] = useState<any | null>(null)
+  const [cascadeClasses, setCascadeClasses] = useState(true)
+  const [isProcessingComplete, setIsProcessingComplete] = useState(false)
+
   const [newSemesterName, setNewSemesterName] = useState('')
   const [newSemesterYear, setNewSemesterYear] = useState('')
   const [newSemesterStatus, setNewSemesterStatus] = useState<
@@ -239,6 +253,50 @@ export const AppLayout: React.FC = () => {
       }
     } finally {
       setIsSubmittingSemester(false)
+    }
+  }
+
+  const handleOpenCompleteModal = (sem: any): void => {
+    setTargetCompleteSemester(sem)
+    setCascadeClasses(true)
+    setShowCompleteConfirmModal(true)
+  }
+
+  const handleConfirmCompleteSemester = async (): Promise<void> => {
+    if (!targetCompleteSemester) return
+    setIsProcessingComplete(true)
+    try {
+      const res = await completeSemester(targetCompleteSemester.id, cascadeClasses)
+      if (res.success) {
+        setShowCompleteConfirmModal(false)
+        setTargetCompleteSemester(null)
+      } else {
+        alert(res.error || 'Có lỗi xảy ra khi hoàn thành khóa học')
+      }
+    } finally {
+      setIsProcessingComplete(false)
+    }
+  }
+
+  const handleReopenSemester = async (semId: string): Promise<void> => {
+    if (confirm('Bạn có chắc muốn kích hoạt lại khóa học này sang trạng thái đang hoạt động?')) {
+      const res = await reopenSemester(semId)
+      if (!res.success) {
+        alert(res.error || 'Có lỗi khi kích hoạt lại khóa học')
+      }
+    }
+  }
+
+  const handleDeleteSemester = async (semId: string, name: string): Promise<void> => {
+    if (
+      confirm(
+        `Bạn có chắc chắn muốn xóa khóa học "${name}"? Thao tác này sẽ xóa các lớp học và dữ liệu gắn liền với khóa này.`
+      )
+    ) {
+      const res = await deleteSemester(semId)
+      if (!res.success) {
+        alert(res.error || 'Có lỗi khi xóa khóa học')
+      }
     }
   }
 
@@ -582,19 +640,91 @@ export const AppLayout: React.FC = () => {
             >
               + Tạo khóa mới
             </Button>
+
+            <Button
+              size="sm"
+              variant="ghost"
+              className="rounded-lg h-8 px-2 text-xs text-default-600 hover:text-foreground"
+              onPress={() => setShowManageSemestersModal(true)}
+              title="Quản lý danh sách khóa học"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={1.5}
+                stroke="currentColor"
+                className="size-4"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"
+                />
+              </svg>
+              <span>Quản lý</span>
+            </Button>
           </div>
 
           <div className="flex items-center gap-2">
             {selectedSemester && (
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-default-100 text-default-700">
-                {selectedSemester.status === 'active'
-                  ? '🟢 Đang mở'
-                  : selectedSemester.status === 'upcoming'
-                    ? '🟡 Sắp diễn ra'
-                    : selectedSemester.status === 'continuous'
-                      ? '🔵 Tuyển sinh liên tục'
-                      : '⚪ Đã đóng'}
-              </span>
+              <>
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-default-100 text-default-700">
+                  {selectedSemester.status === 'active'
+                    ? '🟢 Đang mở'
+                    : selectedSemester.status === 'upcoming'
+                      ? '🟡 Sắp diễn ra'
+                      : selectedSemester.status === 'continuous'
+                        ? '🔵 Tuyển sinh liên tục'
+                        : '⚪ Đã đóng'}
+                </span>
+
+                {selectedSemester.status !== 'completed' ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs px-2.5 rounded-full border-success-300 text-success-700 hover:bg-success-50 transition-colors"
+                    onPress={() => handleOpenCompleteModal(selectedSemester)}
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      className="size-3.5"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    Hoàn thành khóa
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs px-2.5 rounded-full border-default-300 text-default-600 hover:bg-default-100 transition-colors"
+                    onPress={() => handleReopenSemester(selectedSemester.id)}
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      strokeWidth={1.5}
+                      stroke="currentColor"
+                      className="size-3.5"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"
+                      />
+                    </svg>
+                    Kích hoạt lại
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </header>
@@ -668,6 +798,238 @@ export const AppLayout: React.FC = () => {
                   </Button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Confirm Complete Semester */}
+        {showCompleteConfirmModal && targetCompleteSemester && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+            <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-default-200 animate-in fade-in zoom-in duration-150">
+              <div className="flex items-center gap-3 text-warning-600 mb-3">
+                <div className="size-10 rounded-full bg-warning-50 flex items-center justify-center shrink-0">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    strokeWidth={1.5}
+                    stroke="currentColor"
+                    className="size-6 text-warning-600"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"
+                    />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">Hoàn Thành Khóa Học</h3>
+                  <p className="text-xs text-default-500">
+                    Xác nhận kết thúc chu kỳ đào tạo của khóa học
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-default-50 rounded-2xl p-4 border border-default-200/60 mb-4 flex flex-col gap-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-default-500">Khóa học:</span>
+                  <span className="font-semibold text-foreground">
+                    {targetCompleteSemester.name}
+                  </span>
+                </div>
+                {targetCompleteSemester.year && (
+                  <div className="flex justify-between">
+                    <span className="text-default-500">Niên khóa:</span>
+                    <span className="text-default-700">{targetCompleteSemester.year}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-default-500">Trạng thái hiện tại:</span>
+                  <span className="text-default-700 font-medium">
+                    {targetCompleteSemester.status === 'active'
+                      ? 'Đang hoạt động'
+                      : targetCompleteSemester.status === 'upcoming'
+                        ? 'Sắp mở'
+                        : targetCompleteSemester.status === 'continuous'
+                          ? 'Tuyển sinh liên tục'
+                          : 'Đã kết thúc'}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-xs text-default-600 mb-4 leading-relaxed">
+                Khóa học sẽ được đánh dấu là <strong>Đã kết thúc</strong>. Bạn vẫn có thể tra cứu
+                lại toàn bộ lịch sử điểm danh, kế hoạch giảng dạy và báo cáo thống kê bất kỳ lúc
+                nào.
+              </p>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-default-200 bg-white hover:bg-default-50/50 cursor-pointer mb-5">
+                <input
+                  type="checkbox"
+                  checked={cascadeClasses}
+                  onChange={(e) => setCascadeClasses(e.target.checked)}
+                  className="mt-0.5 rounded border-default-300 text-black focus:ring-black"
+                />
+                <div className="flex flex-col text-xs">
+                  <span className="font-medium text-foreground">
+                    Đồng thời hoàn thành các Lớp học thuộc khóa này
+                  </span>
+                  <span className="text-[11px] text-default-500">
+                    Tất cả các lớp học triển khai đang mở trong khóa sẽ được chuyển sang trạng thái
+                    "Hoàn thành".
+                  </span>
+                </div>
+              </label>
+
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  onPress={() => setShowCompleteConfirmModal(false)}
+                  isDisabled={isProcessingComplete}
+                >
+                  Hủy bỏ
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="rounded-full px-5 bg-black text-white hover:bg-neutral-800"
+                  onPress={handleConfirmCompleteSemester}
+                  isPending={isProcessingComplete}
+                >
+                  Xác nhận hoàn thành
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Manage Semesters List */}
+        {showManageSemestersModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+            <div className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-xl border border-default-200 flex flex-col max-h-[85vh]">
+              <div className="flex items-center justify-between pb-3 border-b border-default-100">
+                <div>
+                  <h3 className="text-lg font-bold text-foreground">Danh Sách Khóa Học</h3>
+                  <p className="text-xs text-default-500">
+                    Quản lý toàn bộ các khóa học / kỳ đào tạo trong hệ thống
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="rounded-full bg-black text-white hover:bg-neutral-800 text-xs"
+                  onPress={() => {
+                    setShowManageSemestersModal(false)
+                    setShowCreateSemesterModal(true)
+                  }}
+                >
+                  + Tạo khóa mới
+                </Button>
+              </div>
+
+              <div className="overflow-y-auto my-4 flex-1">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-default-50/70 border-b border-default-200/70 text-default-500 uppercase tracking-wider font-semibold sticky top-0 bg-white">
+                    <tr>
+                      <th className="px-4 py-3 w-12">STT</th>
+                      <th className="px-4 py-3">Tên khóa học</th>
+                      <th className="px-4 py-3">Niên khóa</th>
+                      <th className="px-4 py-3">Trạng thái</th>
+                      <th className="px-4 py-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-default-100">
+                    {semesters.map((sem, idx) => (
+                      <tr key={sem.id} className="hover:bg-default-50/60 transition-colors">
+                        <td className="px-4 py-3 font-mono text-default-400">{idx + 1}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-semibold text-foreground text-xs">{sem.name}</span>
+                        </td>
+                        <td className="px-4 py-3 text-default-600">{sem.year || '—'}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              sem.status === 'active'
+                                ? 'bg-success-50 text-success-700'
+                                : sem.status === 'upcoming'
+                                  ? 'bg-warning-50 text-warning-700'
+                                  : sem.status === 'continuous'
+                                    ? 'bg-primary-50 text-primary-700'
+                                    : 'bg-default-100 text-default-600'
+                            }`}
+                          >
+                            {sem.status === 'active'
+                              ? '🟢 Đang mở'
+                              : sem.status === 'upcoming'
+                                ? '🟡 Sắp mở'
+                                : sem.status === 'continuous'
+                                  ? '🔵 Liên tục'
+                                  : '⚪ Đã đóng'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {sem.status !== 'completed' ? (
+                              <button
+                                type="button"
+                                title="Đánh dấu hoàn thành khóa"
+                                onClick={() => handleOpenCompleteModal(sem)}
+                                className="px-2 py-1 text-[11px] font-medium rounded-lg text-success-700 bg-success-50 hover:bg-success-100 transition-colors"
+                              >
+                                Hoàn thành
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                title="Kích hoạt lại khóa"
+                                onClick={() => handleReopenSemester(sem.id)}
+                                className="px-2 py-1 text-[11px] font-medium rounded-lg text-default-700 bg-default-100 hover:bg-default-200 transition-colors"
+                              >
+                                Kích hoạt lại
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              title="Xóa khóa học"
+                              onClick={() => handleDeleteSemester(sem.id, sem.name)}
+                              className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                            >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                strokeWidth={1.5}
+                                stroke="currentColor"
+                                className="size-4"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+                                />
+                              </svg>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex justify-end pt-3 border-t border-default-100">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full px-5"
+                  onPress={() => setShowManageSemestersModal(false)}
+                >
+                  Đóng
+                </Button>
+              </div>
             </div>
           </div>
         )}

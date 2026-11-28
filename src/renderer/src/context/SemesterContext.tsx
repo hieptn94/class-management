@@ -16,6 +16,22 @@ interface SemesterContextType {
     status?: 'active' | 'upcoming' | 'completed' | 'continuous'
     color?: string
   }) => Promise<{ success: boolean; semester?: Semester; error?: string }>
+  updateSemester: (payload: {
+    id: string
+    name?: string
+    year?: string
+    startDate?: string
+    endDate?: string
+    status?: 'active' | 'upcoming' | 'completed' | 'continuous'
+    color?: string
+    cascadeCompleteClasses?: boolean
+  }) => Promise<{ success: boolean; semester?: Semester; error?: string }>
+  completeSemester: (
+    id: string,
+    cascadeCompleteClasses?: boolean
+  ) => Promise<{ success: boolean; semester?: Semester; error?: string }>
+  reopenSemester: (id: string) => Promise<{ success: boolean; semester?: Semester; error?: string }>
+  deleteSemester: (id: string) => Promise<{ success: boolean; error?: string }>
 }
 
 const SemesterContext = createContext<SemesterContextType | undefined>(undefined)
@@ -64,6 +80,54 @@ export const SemesterProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return res
   }
 
+  const updateSemester = async (payload: {
+    id: string
+    name?: string
+    year?: string
+    startDate?: string
+    endDate?: string
+    status?: 'active' | 'upcoming' | 'completed' | 'continuous'
+    color?: string
+    cascadeCompleteClasses?: boolean
+  }): Promise<{ success: boolean; semester?: Semester; error?: string }> => {
+    const res = await window.api.semesters.update(payload)
+    if (res.success) {
+      await loadSemesters()
+    }
+    return res
+  }
+
+  const completeSemester = async (
+    id: string,
+    cascadeCompleteClasses = true
+  ): Promise<{ success: boolean; semester?: Semester; error?: string }> => {
+    return updateSemester({
+      id,
+      status: 'completed',
+      cascadeCompleteClasses
+    })
+  }
+
+  const reopenSemester = async (
+    id: string
+  ): Promise<{ success: boolean; semester?: Semester; error?: string }> => {
+    return updateSemester({
+      id,
+      status: 'active'
+    })
+  }
+
+  const deleteSemester = async (id: string): Promise<{ success: boolean; error?: string }> => {
+    const res = await window.api.semesters.delete({ id })
+    if (res.success) {
+      if (selectedSemesterId === id) {
+        setSelectedSemesterId('all')
+      }
+      await loadSemesters()
+    }
+    return res
+  }
+
   const selectedSemester =
     selectedSemesterId === 'all'
       ? null
@@ -78,7 +142,11 @@ export const SemesterProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isLoading,
         setSelectedSemesterId,
         loadSemesters,
-        createSemester
+        createSemester,
+        updateSemester,
+        completeSemester,
+        reopenSemester,
+        deleteSemester
       }}
     >
       {children}
