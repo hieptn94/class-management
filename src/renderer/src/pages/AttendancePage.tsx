@@ -63,6 +63,15 @@ export const AttendancePage: React.FC = () => {
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
+  // Helper check: Check if attendance can be modified
+  const isAttendanceEditable = (): boolean => {
+    if (!sessionData) return false
+    if (sessionData.status === 'completed') return false
+    const endTimeStr = sessionData.endTime || sessionData.startTime || '23:59'
+    const sessionEndDateTime = new Date(`${sessionData.date}T${endTimeStr}:00`)
+    return sessionEndDateTime >= new Date()
+  }
+
   const showToast = (message: string, type: 'success' | 'error' = 'success'): void => {
     setToast({ type, message })
     setTimeout(() => {
@@ -587,8 +596,8 @@ export const AttendancePage: React.FC = () => {
                 Đổi giáo viên
               </Button>
 
-              {/* Complete Session Action Button - Hidden when session is already completed */}
-              {sessionData.status !== 'completed' && (
+              {/* Complete Session Action Button - Only enabled when session can be edited */}
+              {sessionData.status !== 'completed' && isAttendanceEditable() && (
                 <Button
                   variant="primary"
                   size="sm"
@@ -602,6 +611,18 @@ export const AttendancePage: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Read-only Banner when session is completed or past time */}
+        {selectedScheduleId && sessionData && !isAttendanceEditable() && (
+          <div className="p-3.5 rounded-2xl text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-200/80 flex items-center gap-2.5">
+            <span className="text-base">🔒</span>
+            <span>
+              {sessionData.status === 'completed'
+                ? 'Buổi học này đã hoàn thành. Điểm danh và đánh giá ở chế độ chỉ đọc.'
+                : 'Thời gian buổi học đã qua. Không thể cập nhật hoặc sửa đổi điểm danh.'}
+            </span>
+          </div>
+        )}
 
         {/* Status notification */}
         {statusMessage && (
@@ -959,28 +980,31 @@ export const AttendancePage: React.FC = () => {
 
                   <textarea
                     rows={3}
+                    disabled={!isAttendanceEditable()}
                     value={sessionNotes}
                     onChange={(e) => setSessionNotes(e.target.value)}
-                    className="w-full rounded-2xl border border-default-200 bg-white p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                    className="w-full rounded-2xl border border-default-200 bg-white p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-50 disabled:text-neutral-500"
                   />
 
                   {/* Quick Preset Notes (No icons) */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-default-400 font-medium">Gợi ý nhanh:</span>
-                    {sessionPresetNotes.map((note) => (
-                      <button
-                        key={note}
-                        type="button"
-                        onClick={() => {
-                          const existing = sessionNotes.trim()
-                          setSessionNotes(existing ? `${existing}\n- ${note}` : `- ${note}`)
-                        }}
-                        className="text-[11px] px-2 py-0.5 rounded-lg bg-default-100 hover:bg-default-200 text-default-700 transition-colors"
-                      >
-                        + {note}
-                      </button>
-                    ))}
-                  </div>
+                  {isAttendanceEditable() && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-default-400 font-medium">Gợi ý nhanh:</span>
+                      {sessionPresetNotes.map((note) => (
+                        <button
+                          key={note}
+                          type="button"
+                          onClick={() => {
+                            const existing = sessionNotes.trim()
+                            setSessionNotes(existing ? `${existing}\n- ${note}` : `- ${note}`)
+                          }}
+                          className="text-[11px] px-2 py-0.5 rounded-lg bg-default-100 hover:bg-default-200 text-default-700 transition-colors"
+                        >
+                          + {note}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </Card>
             )}
@@ -1034,14 +1058,16 @@ export const AttendancePage: React.FC = () => {
                         size="sm"
                       />
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="rounded-full text-xs font-semibold h-8 border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
-                      onPress={handleMarkAllPresent}
-                    >
-                      Tất cả có mặt
-                    </Button>
+                    {isAttendanceEditable() && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="rounded-full text-xs font-semibold h-8 border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                        onPress={handleMarkAllPresent}
+                      >
+                        Tất cả có mặt
+                      </Button>
+                    )}
                   </div>
                 </div>
 
@@ -1115,12 +1141,24 @@ export const AttendancePage: React.FC = () => {
                                 {/* Ghi chú: Nếu có mặt: Có mặt - Tốt - Remarks, nếu vắng mặt: Vắng mặt - Lý do: ... */}
                                 <td className="px-5 py-3.5">
                                   <div
-                                    className="flex items-center gap-2 cursor-pointer group w-fit"
-                                    onClick={() => handleOpenAttendanceModal(trainee)}
-                                    title="Bấm để điểm danh & đánh giá học viên"
+                                    className={`flex items-center gap-2 w-fit ${
+                                      isAttendanceEditable() ? 'cursor-pointer group' : 'cursor-default'
+                                    }`}
+                                    onClick={() => {
+                                      if (isAttendanceEditable()) {
+                                        handleOpenAttendanceModal(trainee)
+                                      }
+                                    }}
+                                    title={
+                                      isAttendanceEditable()
+                                        ? 'Bấm để điểm danh & đánh giá học viên'
+                                        : 'Buổi học đã hoàn thành hoặc quá hạn, không thể sửa'
+                                    }
                                   >
                                     <span
-                                      className={`inline-flex items-center px-3 py-1 rounded-xl text-xs font-semibold border transition-all group-hover:ring-2 group-hover:ring-neutral-400/40 ${
+                                      className={`inline-flex items-center px-3 py-1 rounded-xl text-xs font-semibold border transition-all ${
+                                        isAttendanceEditable() ? 'group-hover:ring-2 group-hover:ring-neutral-400/40' : ''
+                                      } ${
                                         isPresent
                                           ? trainee.evaluation === 'good'
                                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -1142,31 +1180,35 @@ export const AttendancePage: React.FC = () => {
 
                                 {/* Action - Empty header */}
                                 <td className="px-5 py-3.5 text-right">
-                                  <Dropdown>
-                                    <Dropdown.Trigger>
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="rounded-xl h-8 px-3 text-xs font-semibold border-default-200 hover:bg-default-100 text-default-700"
-                                      >
-                                        <span>Thao tác</span>
-                                        <span className="text-[10px] text-default-400 ml-1">▾</span>
-                                      </Button>
-                                    </Dropdown.Trigger>
-                                    <Dropdown.Popover>
-                                      <Dropdown.Menu
-                                        onAction={(key) => {
-                                          if (key === 'attendance') {
-                                            handleOpenAttendanceModal(trainee)
-                                          }
-                                        }}
-                                      >
-                                        <Dropdown.Item id="attendance" textValue="Điểm danh">
-                                          <Label className="text-xs font-medium cursor-pointer">Điểm danh</Label>
-                                        </Dropdown.Item>
-                                      </Dropdown.Menu>
-                                    </Dropdown.Popover>
-                                  </Dropdown>
+                                  {isAttendanceEditable() ? (
+                                    <Dropdown>
+                                      <Dropdown.Trigger>
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          className="rounded-xl h-8 px-3 text-xs font-semibold border-default-200 hover:bg-default-100 text-default-700"
+                                        >
+                                          <span>Thao tác</span>
+                                          <span className="text-[10px] text-default-400 ml-1">▾</span>
+                                        </Button>
+                                      </Dropdown.Trigger>
+                                      <Dropdown.Popover>
+                                        <Dropdown.Menu
+                                          onAction={(key) => {
+                                            if (key === 'attendance') {
+                                              handleOpenAttendanceModal(trainee)
+                                            }
+                                          }}
+                                        >
+                                          <Dropdown.Item id="attendance" textValue="Điểm danh">
+                                            <Label className="text-xs font-medium cursor-pointer">Điểm danh</Label>
+                                          </Dropdown.Item>
+                                        </Dropdown.Menu>
+                                      </Dropdown.Popover>
+                                    </Dropdown>
+                                  ) : (
+                                    <span className="text-neutral-400 text-xs italic">Đã khóa</span>
+                                  )}
                                 </td>
                               </tr>
                             )
@@ -1177,8 +1219,8 @@ export const AttendancePage: React.FC = () => {
                   </div>
                 </Card>
 
-                {/* Bottom Complete Action Bar - Only show when NOT completed */}
-                {sessionData.status !== 'completed' && (
+                {/* Bottom Complete Action Bar - Only show when NOT completed & within allowed time */}
+                {sessionData.status !== 'completed' && isAttendanceEditable() && (
                   <div className="flex items-center justify-end gap-2.5 pt-2">
                     <Button
                       variant="primary"

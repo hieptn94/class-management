@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import crypto from 'node:crypto'
-import { eq, desc, asc, and, gte, lte, or } from 'drizzle-orm'
+import { eq, desc, asc, and, gte, lte, or, sql } from 'drizzle-orm'
 import { getDb } from '../db'
 import {
   classes,
@@ -9,7 +9,8 @@ import {
   subjects,
   semesters,
   curricula,
-  profiles
+  profiles,
+  attendances
 } from '../db/schema'
 
 export function registerClassesAndSessionsIpcHandlers(): void {
@@ -230,6 +231,49 @@ export function registerClassesAndSessionsIpcHandlers(): void {
   )
 
   // ==========================================
+  // Helper to auto-complete passed schedules
+  // ==========================================
+  const autoCompletePassedSchedules = (): void => {
+    try {
+      const now = new Date()
+      const currentDate = now.toISOString().slice(0, 10)
+      const currentHours = String(now.getHours()).padStart(2, '0')
+      const currentMinutes = String(now.getMinutes()).padStart(2, '0')
+      const currentTime = `${currentHours}:${currentMinutes}`
+      const nowIso = now.toISOString()
+
+      // Find all scheduled sessions that are in the past:
+      // (date < currentDate) OR (date == currentDate AND (endTime <= currentTime OR (endTime IS NULL AND startTime <= currentTime)))
+      db.update(sessionSchedules)
+        .set({
+          status: 'completed',
+          updatedAt: nowIso
+        })
+        .where(
+          and(
+            eq(sessionSchedules.status, 'scheduled'),
+            or(
+              sql`${sessionSchedules.date} < ${currentDate}`,
+              and(
+                sql`${sessionSchedules.date} = ${currentDate}`,
+                or(
+                  sql`${sessionSchedules.endTime} <= ${currentTime}`,
+                  and(
+                    sql`${sessionSchedules.endTime} IS NULL`,
+                    sql`${sessionSchedules.startTime} <= ${currentTime}`
+                  )
+                )
+              )
+            )
+          )
+        )
+        .run()
+    } catch (err) {
+      console.error('Lỗi khi tự động cập nhật ca học hoàn thành:', err)
+    }
+  }
+
+  // ==========================================
   // 3. SESSION SCHEDULES (LỊCH GIẢNG DẠY CỦA LỚP HỌC)
   // ==========================================
   ipcMain.handle(
@@ -245,6 +289,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       }
     ) => {
       try {
+        // Tự động chuyển ca học sang trạng thái completed nếu thời gian ca học đã qua
+        autoCompletePassedSchedules()
+
         const query = db
           .select({
             id: sessionSchedules.id,
@@ -462,6 +509,39 @@ export function registerClassesAndSessionsIpcHandlers(): void {
     async (_event, payload: { id: string }) => {
       try {
         if (!payload.id) return { success: false, error: 'Thiếu ID ca học.' }
+
+        // Kiểm tra thông tin ca học hiện tại
+        const schedule = db
+          .select()
+          .from(sessionSchedules)
+          .where(eq(sessionSchedules.id, payload.id))
+          .get()
+
+        if (!schedule) {
+          return { success: false, error: 'Ca học không tồn tại.' }
+        }
+
+        // 1. Không cho phép xóa ca học đã hoàn thành
+        if (schedule.status === 'completed') {
+          return {
+            success: false,
+            error: 'Không thể xóa ca học đã hoàn thành.'
+          }
+        }
+
+        // 2. Không cho phép xóa nếu thời gian ca học đã qua (dựa trên ngày và giờ kết thúc / bắt đầu)
+        const sessionEndTimeStr = schedule.endTime || schedule.startTime || '23:59'
+        const sessionDateTime = new Date(`${schedule.date}T${sessionEndTimeStr}:00`)
+        const now = new Date()
+
+        if (sessionDateTime < now) {
+          return {
+            success: false,
+            error: 'Không thể xóa ca học trong quá khứ hoặc thời gian ca học đã qua.'
+          }
+        }
+
+        db.delete(attendances).where(eq(attendances.scheduleId, payload.id)).run()
         db.delete(sessionSchedules).where(eq(sessionSchedules.id, payload.id)).run()
         return { success: true }
       } catch (error) {

@@ -8,6 +8,12 @@ import {
 } from '../../../../preload'
 import { useSemester } from '../context/SemesterContext'
 import { useAuth } from '../context/AuthContext'
+import {
+  SCHOOL_PERIODS,
+  getMaxPeriodsAvailable,
+  calculatePeriodTime,
+  formatPeriodDisplay
+} from '../utils/periods'
 
 type ViewMode = 'day' | 'week' | 'month'
 
@@ -32,6 +38,10 @@ export const CalendarPage: React.FC = () => {
   // Event detail popover state
   const [selectedScheduleDetail, setSelectedScheduleDetail] = useState<SessionScheduleItem | null>(null)
 
+  // Schedule Deletion Confirmation Modal State
+  const [scheduleToDelete, setScheduleToDelete] = useState<{ id: string; title: string } | null>(null)
+  const [isDeletingSchedule, setIsDeletingSchedule] = useState(false)
+
   // Modal State for Adding Schedule to Calendar
   const [showAddSessionModal, setShowAddSessionModal] = useState(false)
   const [formSemesterId, setFormSemesterId] = useState<string>('')
@@ -44,8 +54,8 @@ export const CalendarPage: React.FC = () => {
   const [isLoadingLessons, setIsLoadingLessons] = useState(false)
 
   const [sessionDate, setSessionDate] = useState<string>('')
-  const [sessionStartTime, setSessionStartTime] = useState<string>('18:00')
-  const [sessionEndTime, setSessionEndTime] = useState<string>('20:00')
+  const [formStartPeriod, setFormStartPeriod] = useState<number>(1) // Tiết 1 to Tiết 11
+  const [formPeriodCount, setFormPeriodCount] = useState<number>(1) // 1 to max in session
   const [sessionRoom, setSessionRoom] = useState<string>('')
   const [sessionNotes, setSessionNotes] = useState<string>('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -253,14 +263,19 @@ export const CalendarPage: React.FC = () => {
 
   // Format schedule display title: "Tên bài học (Buổi 1/2)"
   const formatScheduleTitle = (s: SessionScheduleItem): string => {
-    return s.lessonSessionCount > 1
-      ? `${s.lessonTitle} (${s.sessionIndex}/${s.lessonSessionCount})`
-      : s.lessonTitle
+    const periodLabel = formatPeriodDisplay(s.startTime, s.endTime)
+    const baseTitle =
+      s.lessonSessionCount > 1
+        ? `${s.lessonTitle} (${s.sessionIndex}/${s.lessonSessionCount})`
+        : s.lessonTitle
+    return periodLabel ? `[${periodLabel}] ${baseTitle}` : baseTitle
   }
 
-  const openAddModal = async (dateToUse?: Date): Promise<void> => {
+  const openAddModal = async (dateToUse?: Date, defaultPeriod = 1): Promise<void> => {
     const d = dateToUse || activeDate
     setSessionDate(formatDateToIso(d))
+    setFormStartPeriod(defaultPeriod)
+    setFormPeriodCount(1)
 
     const semId = selectedSemesterId !== 'all' ? selectedSemesterId : semesters[0]?.id || ''
     setFormSemesterId(semId)
@@ -341,6 +356,9 @@ export const CalendarPage: React.FC = () => {
 
     const selectedClass = classesList.find((c) => c.id === formClassId)
 
+    // Calculate start & end time from chosen period & count
+    const timeCalculated = calculatePeriodTime(formStartPeriod, formPeriodCount)
+
     setIsSubmitting(true)
     try {
       const res = await window.api.schedules.create({
@@ -351,8 +369,8 @@ export const CalendarPage: React.FC = () => {
         subjectId: selectedClass?.subjectId || '',
         curriculumId: selectedClass?.curriculumId || undefined,
         date: sessionDate,
-        startTime: sessionStartTime,
-        endTime: sessionEndTime,
+        startTime: timeCalculated.startTime,
+        endTime: timeCalculated.endTime,
         room: sessionRoom.trim() || undefined,
         notes: sessionNotes.trim() || undefined,
         status: 'scheduled',
@@ -390,15 +408,43 @@ export const CalendarPage: React.FC = () => {
     }
   }
 
-  const handleDeleteSchedule = async (scheduleId: string, title: string): Promise<void> => {
-    if (confirm(`Bạn có chắc muốn xóa ca học "${title}" khỏi lịch?`)) {
-      const res = await window.api.schedules.delete({ id: scheduleId })
+  // Helper check: A schedule can only be deleted if it is NOT completed and its time has NOT passed
+  const isScheduleDeletable = (schedule: SessionScheduleItem): boolean => {
+    if (schedule.status === 'completed') return false
+    const endTimeStr = schedule.endTime || schedule.startTime || '23:59'
+    const scheduleEndDateTime = new Date(`${schedule.date}T${endTimeStr}:00`)
+    return scheduleEndDateTime >= new Date()
+  }
+
+  const openDeleteConfirm = (scheduleId: string, title: string): void => {
+    setScheduleToDelete({ id: scheduleId, title })
+  }
+
+  const confirmDeleteSchedule = async (): Promise<void> => {
+    if (!scheduleToDelete) return
+    setIsDeletingSchedule(true)
+    try {
+      const res = await window.api.schedules.delete({ id: scheduleToDelete.id })
       if (res.success) {
-        setStatusMessage({ type: 'success', text: `Đã xóa buổi học "${title}".` })
-        setSelectedScheduleDetail(null)
+        setStatusMessage({ type: 'success', text: `Đã xóa ca học "${scheduleToDelete.title}" khỏi lịch.` })
+        if (selectedScheduleDetail && selectedScheduleDetail.id === scheduleToDelete.id) {
+          setSelectedScheduleDetail(null)
+        }
+        setScheduleToDelete(null)
         await loadData()
+      } else {
+        setStatusMessage({ type: 'error', text: res.error || 'Có lỗi khi xóa ca học.' })
       }
+    } catch (err) {
+      console.error('Lỗi khi xóa ca học:', err)
+      setStatusMessage({ type: 'error', text: 'Không thể xóa ca học. Vui lòng thử lại.' })
+    } finally {
+      setIsDeletingSchedule(false)
     }
+  }
+
+  const handleDeleteSchedule = async (scheduleId: string, title: string): Promise<void> => {
+    openDeleteConfirm(scheduleId, title)
   }
 
   const getLessonTypeBadge = (type: 'theory' | 'practice' | 'exam') => {
@@ -917,23 +963,38 @@ export const CalendarPage: React.FC = () => {
                       <div className="flex-1 flex flex-col gap-1 overflow-y-auto max-h-[100px] pr-0.5">
                         {daySchedules.slice(0, 3).map((schedule) => {
                           const color = getClassColor(schedule.classColor)
+                          const canDelete = isScheduleDeletable(schedule)
                           return (
-                            <button
+                            <div
                               key={schedule.id}
-                              type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
-                                navigate({ to: '/attendance', search: { scheduleId: schedule.id } })
+                                setSelectedScheduleDetail(schedule)
                               }}
-                              className={`w-full text-left px-1.5 py-0.5 rounded-md text-[11px] font-medium border truncate transition-opacity hover:opacity-90 flex items-center gap-1.5 ${color.chip}`}
-                              title={`${schedule.startTime} - ${formatScheduleTitle(schedule)}`}
+                              className={`group/chip w-full text-left px-1.5 py-0.5 rounded-md text-[11px] font-medium border truncate transition-all hover:opacity-95 flex items-center justify-between cursor-pointer ${color.chip}`}
+                              title={`${schedule.startTime} - ${formatScheduleTitle(schedule)} (Nhấp để xem chi tiết${canDelete ? ' hoặc xóa' : ''})`}
                             >
-                              <span className={`size-1.5 rounded-full ${color.dot} shrink-0`} />
-                              <span className="font-mono text-[10px] font-bold shrink-0">
-                                {schedule.startTime}
-                              </span>
-                              <span className="truncate">{formatScheduleTitle(schedule)}</span>
-                            </button>
+                              <div className="flex items-center gap-1.5 truncate">
+                                <span className={`size-1.5 rounded-full ${color.dot} shrink-0`} />
+                                <span className="font-mono text-[10px] font-bold shrink-0">
+                                  {schedule.startTime}
+                                </span>
+                                <span className="truncate">{formatScheduleTitle(schedule)}</span>
+                              </div>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleDeleteSchedule(schedule.id, formatScheduleTitle(schedule))
+                                  }}
+                                  className="opacity-0 group-hover/chip:opacity-100 hover:bg-black/10 rounded size-4 flex items-center justify-center text-danger-600 transition-opacity shrink-0 ml-1"
+                                  title="Xóa ca học khỏi lịch"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
                           )
                         })}
 
@@ -1057,24 +1118,41 @@ export const CalendarPage: React.FC = () => {
                           const topPx = Math.max(0, startMinutes * (64 / 60))
                           const heightPx = Math.max(36, durationMinutes * (64 / 60))
                           const color = getClassColor(schedule.classColor)
+                          const canDelete = isScheduleDeletable(schedule)
 
                           return (
                             <div
                               key={schedule.id}
                               onClick={(e) => {
                                 e.stopPropagation()
-                                navigate({ to: '/attendance', search: { scheduleId: schedule.id } })
+                                setSelectedScheduleDetail(schedule)
                               }}
                               style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                              className={`absolute inset-x-1 z-10 p-2 rounded-lg border-l-4 shadow-2xs cursor-pointer transition-all hover:shadow-md overflow-hidden ${color.bg} ${color.border}`}
+                              className={`group/weekpill absolute inset-x-1 z-10 p-2 rounded-lg border-l-4 shadow-2xs cursor-pointer transition-all hover:shadow-md overflow-hidden ${color.bg} ${color.border}`}
+                              title={`${schedule.startTime} - ${formatScheduleTitle(schedule)} (Nhấp để xem chi tiết${canDelete ? ' hoặc xóa' : ''})`}
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <span className="font-mono text-[10px] font-bold text-neutral-800">
                                   {schedule.startTime} - {schedule.endTime}
                                 </span>
-                                <span className="text-[9px] font-bold px-1 rounded bg-white/80 text-neutral-700">
-                                  {schedule.subjectCode}
-                                </span>
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[9px] font-bold px-1 rounded bg-white/80 text-neutral-700">
+                                    {schedule.subjectCode}
+                                  </span>
+                                  {canDelete && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        handleDeleteSchedule(schedule.id, formatScheduleTitle(schedule))
+                                      }}
+                                      className="opacity-0 group-hover/weekpill:opacity-100 hover:bg-black/10 rounded size-4 flex items-center justify-center text-danger-600 transition-opacity"
+                                      title="Xóa ca học khỏi lịch"
+                                    >
+                                      ✕
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                               <h5 className="font-bold text-xs text-neutral-900 truncate mt-0.5">
                                 {formatScheduleTitle(schedule)}
@@ -1180,16 +1258,18 @@ export const CalendarPage: React.FC = () => {
                     const topPx = Math.max(0, startMinutes * (80 / 60))
                     const heightPx = Math.max(50, durationMinutes * (80 / 60))
                     const color = getClassColor(schedule.classColor)
+                    const canDelete = isScheduleDeletable(schedule)
 
                     return (
                       <div
                         key={schedule.id}
                         onClick={(e) => {
                           e.stopPropagation()
-                          navigate({ to: '/attendance', search: { scheduleId: schedule.id } })
+                          setSelectedScheduleDetail(schedule)
                         }}
                         style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                        className={`absolute left-4 right-8 z-10 p-3 rounded-xl border-l-4 shadow-sm cursor-pointer transition-all hover:shadow-md flex flex-col justify-between ${color.bg} ${color.border}`}
+                        className={`group/daypill absolute left-4 right-8 z-10 p-3 rounded-xl border-l-4 shadow-sm cursor-pointer transition-all hover:shadow-md flex flex-col justify-between ${color.bg} ${color.border}`}
+                        title={`${schedule.startTime} - ${formatScheduleTitle(schedule)} (Nhấp để xem chi tiết${canDelete ? ' hoặc xóa' : ''})`}
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex items-center gap-2">
@@ -1202,9 +1282,24 @@ export const CalendarPage: React.FC = () => {
                             </span>
                           </div>
 
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white/80 text-neutral-700">
-                            {schedule.className}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white/80 text-neutral-700">
+                              {schedule.className}
+                            </span>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleDeleteSchedule(schedule.id, formatScheduleTitle(schedule))
+                                }}
+                                className="opacity-0 group-hover/daypill:opacity-100 hover:bg-black/10 rounded size-5 flex items-center justify-center text-danger-600 transition-opacity"
+                                title="Xóa ca học khỏi lịch"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <div>
@@ -1279,10 +1374,17 @@ export const CalendarPage: React.FC = () => {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-neutral-500">Thời gian:</span>
-                <span className="font-mono font-bold text-neutral-900">
-                  {selectedScheduleDetail.startTime} - {selectedScheduleDetail.endTime} (
-                  {selectedScheduleDetail.date})
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime) && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-200 text-neutral-800">
+                      {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime)}
+                    </span>
+                  )}
+                  <span className="font-mono font-bold text-neutral-900">
+                    {selectedScheduleDetail.startTime} - {selectedScheduleDetail.endTime} (
+                    {selectedScheduleDetail.date})
+                  </span>
+                </div>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-neutral-500">Phòng học:</span>
@@ -1327,18 +1429,26 @@ export const CalendarPage: React.FC = () => {
 
             {/* Actions Footer */}
             <div className="flex items-center justify-between pt-3 border-t border-neutral-100 text-xs">
-              <button
-                type="button"
-                onClick={() =>
-                  handleDeleteSchedule(
-                    selectedScheduleDetail.id,
-                    selectedScheduleDetail.lessonTitle
-                  )
-                }
-                className="text-danger-600 hover:underline font-semibold"
-              >
-                Xóa ca học khỏi lịch
-              </button>
+              {isScheduleDeletable(selectedScheduleDetail) ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDeleteSchedule(
+                      selectedScheduleDetail.id,
+                      selectedScheduleDetail.lessonTitle
+                    )
+                  }
+                  className="text-danger-600 hover:underline font-semibold"
+                >
+                  Xóa ca học khỏi lịch
+                </button>
+              ) : (
+                <span className="text-neutral-400 italic text-[11px]">
+                  {selectedScheduleDetail.status === 'completed'
+                    ? 'Ca học đã hoàn thành'
+                    : 'Ca học đã diễn ra (quá hạn xóa)'}
+                </span>
+              )}
 
               <div className="flex items-center gap-2">
                 <Button
@@ -1353,7 +1463,12 @@ export const CalendarPage: React.FC = () => {
                   size="sm"
                   variant="primary"
                   className="rounded-full px-4 bg-black text-white hover:bg-neutral-800"
-                  onPress={() => navigate({ to: '/attendance' })}
+                  onPress={() =>
+                    navigate({
+                      to: '/attendance',
+                      search: { scheduleId: selectedScheduleDetail.id }
+                    })
+                  }
                 >
                   Điểm danh
                 </Button>
@@ -1537,25 +1652,81 @@ export const CalendarPage: React.FC = () => {
                 </TextField>
               </div>
 
-              {/* Start & End Time */}
-              <div className="grid grid-cols-2 gap-3">
-                <TextField isRequired fullWidth name="startTime">
-                  <Label>Giờ bắt đầu</Label>
-                  <Input
-                    type="time"
-                    value={sessionStartTime}
-                    onChange={(e) => setSessionStartTime(e.target.value)}
-                  />
-                </TextField>
+              {/* Period Selection: Start Period & Period Count */}
+              <div className="flex flex-col gap-2 p-3.5 rounded-2xl bg-neutral-50 border border-neutral-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs font-semibold text-neutral-800">1. Chọn Tiết bắt đầu</Label>
+                    <select
+                      className="h-9 w-full rounded-xl border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                      value={formStartPeriod}
+                      onChange={(e) => {
+                        const newStart = Number(e.target.value)
+                        setFormStartPeriod(newStart)
+                        const maxAvail = getMaxPeriodsAvailable(newStart)
+                        if (formPeriodCount > maxAvail) {
+                          setFormPeriodCount(maxAvail)
+                        }
+                      }}
+                    >
+                      <optgroup label="🌅 Buổi Sáng (07:00 - 11:05)">
+                        {SCHOOL_PERIODS.filter((p) => p.session === 'morning').map((p) => (
+                          <option key={p.period} value={p.period}>
+                            {p.name} ({p.startTime} - {p.endTime})
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="☀️ Buổi Chiều (13:30 - 15:55)">
+                        {SCHOOL_PERIODS.filter((p) => p.session === 'afternoon').map((p) => (
+                          <option key={p.period} value={p.period}>
+                            {p.name} ({p.startTime} - {p.endTime})
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="🌙 Buổi Tối (18:15 - 20:40)">
+                        {SCHOOL_PERIODS.filter((p) => p.session === 'night').map((p) => (
+                          <option key={p.period} value={p.period}>
+                            {p.name} ({p.startTime} - {p.endTime})
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
 
-                <TextField isRequired fullWidth name="endTime">
-                  <Label>Giờ kết thúc</Label>
-                  <Input
-                    type="time"
-                    value={sessionEndTime}
-                    onChange={(e) => setSessionEndTime(e.target.value)}
-                  />
-                </TextField>
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs font-semibold text-neutral-800">2. Số tiết học</Label>
+                    <select
+                      className="h-9 w-full rounded-xl border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                      value={formPeriodCount}
+                      onChange={(e) => setFormPeriodCount(Number(e.target.value))}
+                    >
+                      {Array.from(
+                        { length: getMaxPeriodsAvailable(formStartPeriod) },
+                        (_, idx) => idx + 1
+                      ).map((count) => (
+                        <option key={count} value={count}>
+                          {count} tiết ({count * 45} phút)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Preview Calculated Time */}
+                {(() => {
+                  const calculated = calculatePeriodTime(formStartPeriod, formPeriodCount)
+                  return (
+                    <div className="flex items-center gap-2 pt-2 border-t border-neutral-200/70 text-xs">
+                      <span className="text-neutral-500 font-medium">Khung giờ tính toán:</span>
+                      <span className="font-mono font-bold text-neutral-900 px-2 py-0.5 rounded-md bg-white border border-neutral-200 shadow-2xs">
+                        {calculated.startTime} - {calculated.endTime}
+                      </span>
+                      <span className="text-neutral-600 font-medium">
+                        ({calculated.label})
+                      </span>
+                    </div>
+                  )
+                })()}
               </div>
 
               {/* Notes */}
@@ -1594,6 +1765,53 @@ export const CalendarPage: React.FC = () => {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          DELETE SCHEDULE CONFIRMATION MODAL
+         ======================================================== */}
+      {scheduleToDelete && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-neutral-200 flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <div className="size-10 rounded-full bg-danger-50 text-danger-600 flex items-center justify-center font-bold text-lg shrink-0">
+                ⚠️
+              </div>
+              <div>
+                <h3 className="font-extrabold text-base text-neutral-900">Xóa ca học khỏi lịch?</h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Thao tác này sẽ gỡ bỏ ca học khỏi thời khóa biểu.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-neutral-50 border border-neutral-200 text-xs">
+              <span className="text-neutral-500">Ca học:</span>{' '}
+              <strong className="text-neutral-900">{scheduleToDelete.title}</strong>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full text-xs"
+                isDisabled={isDeletingSchedule}
+                onPress={() => setScheduleToDelete(null)}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                className="rounded-full px-4 bg-danger-600 text-white hover:bg-danger-700 text-xs font-semibold"
+                isPending={isDeletingSchedule}
+                onPress={confirmDeleteSchedule}
+              >
+                Xác nhận xóa
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -202,6 +202,41 @@ export function registerAttendanceIpcHandlers(): void {
           return { success: false, error: 'Dữ liệu điểm danh không hợp lệ.' }
         }
 
+        // Kiểm tra ca học: Không cho phép cập nhật điểm danh nếu ca học đã hoàn thành hoặc đã qua thời gian
+        const scheduleRecord = db
+          .select({
+            id: sessionSchedules.id,
+            date: sessionSchedules.date,
+            startTime: sessionSchedules.startTime,
+            endTime: sessionSchedules.endTime,
+            status: sessionSchedules.status
+          })
+          .from(sessionSchedules)
+          .where(eq(sessionSchedules.id, scheduleId))
+          .get()
+
+        if (!scheduleRecord) {
+          return { success: false, error: 'Không tìm thấy ca học.' }
+        }
+
+        if (scheduleRecord.status === 'completed') {
+          return {
+            success: false,
+            error: 'Không thể cập nhật điểm danh: Buổi học đã hoàn thành.'
+          }
+        }
+
+        const endTimeStr = scheduleRecord.endTime || scheduleRecord.startTime || '23:59'
+        const sessionEndDateTime = new Date(`${scheduleRecord.date}T${endTimeStr}:00`)
+        const nowTime = new Date()
+
+        if (sessionEndDateTime < nowTime) {
+          return {
+            success: false,
+            error: 'Không thể cập nhật điểm danh: Thời gian buổi học đã qua.'
+          }
+        }
+
         // Validate rule: If absent, must provide reason in remarks
         for (const item of records) {
           if (item.status === 'absent' && !item.remarks?.trim()) {
@@ -382,6 +417,43 @@ export function registerAttendanceIpcHandlers(): void {
     'attendance:list-class-sessions',
     async (_event, payload: { classId?: string; semesterId?: string }) => {
       try {
+        // Tự động hoàn thành các ca học đã qua trước khi thống kê buổi học
+        try {
+          const now = new Date()
+          const currentDate = now.toISOString().slice(0, 10)
+          const currentHours = String(now.getHours()).padStart(2, '0')
+          const currentMinutes = String(now.getMinutes()).padStart(2, '0')
+          const currentTime = `${currentHours}:${currentMinutes}`
+          const nowIso = now.toISOString()
+
+          db.update(sessionSchedules)
+            .set({
+              status: 'completed',
+              updatedAt: nowIso
+            })
+            .where(
+              and(
+                eq(sessionSchedules.status, 'scheduled'),
+                or(
+                  sql`${sessionSchedules.date} < ${currentDate}`,
+                  and(
+                    sql`${sessionSchedules.date} = ${currentDate}`,
+                    or(
+                      sql`${sessionSchedules.endTime} <= ${currentTime}`,
+                      and(
+                        sql`${sessionSchedules.endTime} IS NULL`,
+                        sql`${sessionSchedules.startTime} <= ${currentTime}`
+                      )
+                    )
+                  )
+                )
+              )
+            )
+            .run()
+        } catch (e) {
+          console.error('Lỗi tự động hoàn thành ca học trong attendance:', e)
+        }
+
         let query = db
           .select({
             id: sessionSchedules.id,
