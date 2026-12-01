@@ -615,7 +615,19 @@ export const AttendancePage: React.FC = () => {
         {/* Read-only Banner when session is completed or past time */}
         {selectedScheduleId && sessionData && !isAttendanceEditable() && (
           <div className="p-3.5 rounded-2xl text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-200/80 flex items-center gap-2.5">
-            <span className="text-base">🔒</span>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="w-4 h-4 text-neutral-600 shrink-0"
+            >
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
             <span>
               {sessionData.status === 'completed'
                 ? 'Buổi học này đã hoàn thành. Điểm danh và đánh giá ở chế độ chỉ đọc.'

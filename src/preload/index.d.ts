@@ -104,11 +104,18 @@ export interface LessonItem {
 
 export interface SessionScheduleItem {
   id: string
-  classId: string
-  lessonId: string
-  sessionIndex: number
-  semesterId: string
-  subjectId: string
+  type?: 'teaching' | 'exam_module' | 'exam_graduation' | 'other_duty'
+  title?: string | null
+  activityType?: string | null
+  locationType?: 'hall' | 'field' | null
+  quantity?: number | null
+  standardHours?: number | null
+  rawHours?: number | null
+  classId?: string | null
+  lessonId?: string | null
+  sessionIndex?: number | null
+  semesterId?: string | null
+  subjectId?: string | null
   curriculumId?: string | null
   date: string // YYYY-MM-DD
   startTime: string // HH:MM
@@ -121,19 +128,20 @@ export interface SessionScheduleItem {
   teacherName?: string | null
   canChangeTeacher?: boolean
   createdAt: string
-  // From lesson
-  lessonTitle: string
-  lessonOrder: number
-  lessonType: 'theory' | 'practice' | 'exam'
-  lessonSessionCount: number
+  updatedAt?: string
+  // From lesson (optional if not class teaching)
+  lessonTitle?: string | null
+  lessonOrder?: number | null
+  lessonType?: 'theory' | 'practice' | 'exam' | null
+  lessonSessionCount?: number | null
   lessonDescription?: string | null
-  // From class, subject, semester, curriculum
-  className: string
-  classCode: string
+  // From class, subject, semester, curriculum (optional if not class teaching)
+  className?: string | null
+  classCode?: string | null
   classColor?: string | null
-  semesterName: string
-  subjectName: string
-  subjectCode: string
+  semesterName?: string | null
+  subjectName?: string | null
+  subjectCode?: string | null
   subjectColor?: string | null
   curriculumName?: string | null
   curriculumCode?: string | null
@@ -423,6 +431,39 @@ export interface TeachingWorkloadSummary {
   totalConvertedPeriods: number
   averageMultiplier: number
   nonStandardCount: number
+  annualQuota?: number
+  quotaProgress?: number
+  remainingQuota?: number
+  researchQuota?: number
+}
+
+export interface CategoryWorkloadDetail {
+  count: number
+  rawHours: number
+  convertedHours: number
+  [key: string]: any
+}
+
+export interface ActivityWorkloadItem {
+  id: string
+  date: string
+  startTime: string
+  endTime: string
+  type: 'teaching' | 'exam_module' | 'exam_graduation' | 'other_duty'
+  categoryLabel: string
+  group: string
+  title: string
+  activityType?: string
+  locationType: 'hall' | 'field'
+  quantity: number
+  unit: string
+  coefficient: number
+  rawHours: number
+  standardHours: number
+  status: 'scheduled' | 'completed' | 'cancelled'
+  room?: string | null
+  className?: string | null
+  subjectName?: string | null
 }
 
 export interface WorkloadTypeDetail {
@@ -462,12 +503,19 @@ export interface SubjectWorkloadItem {
 export interface TeachingWorkloadResult {
   success: boolean
   summary?: TeachingWorkloadSummary
+  categories?: {
+    teaching: CategoryWorkloadDetail
+    exam_module: CategoryWorkloadDetail
+    exam_graduation: CategoryWorkloadDetail
+    other_duty: CategoryWorkloadDetail
+  }
   breakdown?: {
     theory: WorkloadTypeDetail
     practice: WorkloadTypeDetail
     exam: WorkloadTypeDetail
   }
   subjects?: SubjectWorkloadItem[]
+  activities?: ActivityWorkloadItem[]
   error?: string
 }
 

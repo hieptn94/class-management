@@ -178,19 +178,19 @@ export const SubjectsPage: React.FC = () => {
       case 'theory':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-            📘 Lý thuyết
+            Lý thuyết
           </span>
         )
       case 'practice':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-            💻 Thực hành
+            Thực hành
           </span>
         )
       case 'exam':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-            📝 Kiểm tra
+            Kiểm tra
           </span>
         )
     }
@@ -457,7 +457,7 @@ export const SubjectsPage: React.FC = () => {
                   className="rounded-full text-xs font-semibold h-8 bg-default-50 hover:bg-default-100 border-default-200 text-foreground w-full flex items-center justify-center gap-1.5"
                   onPress={() => navigate({ to: `/subjects/${subject.id}` as any })}
                 >
-                  <span>📚 Quản lý bài học</span>
+                  <span>Quản lý bài học</span>
                 </Button>
               </div>
             </Card>
@@ -579,7 +579,7 @@ export const SubjectsPage: React.FC = () => {
                   onClick={downloadSampleCSV}
                   className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1"
                 >
-                  📥 Tải file CSV mẫu
+                  Tải file CSV mẫu
                 </button>
               </div>
             </div>

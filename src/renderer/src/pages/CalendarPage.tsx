@@ -14,6 +14,15 @@ import {
   calculatePeriodTime,
   formatPeriodDisplay
 } from '../utils/periods'
+import {
+  WORKLOAD_CATEGORIES,
+  WORKLOAD_ACTIVITIES,
+  getActivityById,
+  ScheduleCategoryType,
+  LocationType,
+  PERIOD_MINUTES,
+  getTeachingMultiplier
+} from '../utils/workloadRules'
 
 type ViewMode = 'day' | 'week' | 'month'
 
@@ -32,8 +41,11 @@ export const CalendarPage: React.FC = () => {
   const [classesList, setClassesList] = useState<ClassItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
-  // Filter state for class checkboxes in sidebar
+  // Filter state for class checkboxes and category filters in sidebar
   const [selectedClassIds, setSelectedClassIds] = useState<Set<string>>(new Set())
+  const [visibleCategories, setVisibleCategories] = useState<Set<ScheduleCategoryType>>(
+    new Set(['teaching', 'exam_module', 'exam_graduation', 'other_duty'])
+  )
 
   // Event detail popover state
   const [selectedScheduleDetail, setSelectedScheduleDetail] = useState<SessionScheduleItem | null>(null)
@@ -44,6 +56,11 @@ export const CalendarPage: React.FC = () => {
 
   // Modal State for Adding Schedule to Calendar
   const [showAddSessionModal, setShowAddSessionModal] = useState(false)
+  const [formType, setFormType] = useState<ScheduleCategoryType>('teaching')
+  const [formActivityType, setFormActivityType] = useState<string>('exam_module_compile_mcq')
+  const [formTitle, setFormTitle] = useState<string>('')
+  const [formQuantity, setFormQuantity] = useState<number>(1)
+  const [formLocationType, setFormLocationType] = useState<LocationType>('hall')
   const [formSemesterId, setFormSemesterId] = useState<string>('')
   const [formClassId, setFormClassId] = useState<string>('')
 
@@ -139,10 +156,17 @@ export const CalendarPage: React.FC = () => {
     }
   }
 
-  // Filter schedules by visible classes
+  // Filter schedules by visible categories and visible classes
   const filteredSchedules = useMemo(() => {
-    return schedulesList.filter((s) => selectedClassIds.has(s.classId))
-  }, [schedulesList, selectedClassIds])
+    return schedulesList.filter((s) => {
+      const sType = (s.type as ScheduleCategoryType) || 'teaching'
+      if (!visibleCategories.has(sType)) return false
+      if (sType === 'teaching' && s.classId) {
+        return selectedClassIds.has(s.classId)
+      }
+      return true
+    })
+  }, [schedulesList, visibleCategories, selectedClassIds])
 
   // Map dates with schedules
   const schedulesByDate = useMemo(() => {
@@ -261,21 +285,49 @@ export const CalendarPage: React.FC = () => {
     }
   }
 
-  // Format schedule display title: "Tên bài học (Buổi 1/2)"
+  // Format schedule display title
   const formatScheduleTitle = (s: SessionScheduleItem): string => {
     const periodLabel = formatPeriodDisplay(s.startTime, s.endTime)
+    if (s.type && s.type !== 'teaching') {
+      const prefix =
+        s.type === 'exam_module'
+          ? '[KTHP]'
+          : s.type === 'exam_graduation'
+            ? '[Tốt nghiệp]'
+            : '[Chuyên môn]'
+      const title = s.title || getActivityById(s.activityType)?.label || 'Nhiệm vụ'
+      const hoursInfo = s.standardHours ? ` (${s.standardHours}h chuẩn)` : ''
+      return periodLabel ? `[${periodLabel}] ${prefix} ${title}${hoursInfo}` : `${prefix} ${title}${hoursInfo}`
+    }
+
     const baseTitle =
-      s.lessonSessionCount > 1
+      (s.lessonSessionCount || 0) > 1
         ? `${s.lessonTitle} (${s.sessionIndex}/${s.lessonSessionCount})`
-        : s.lessonTitle
+        : s.lessonTitle || s.title || 'Buổi học'
     return periodLabel ? `[${periodLabel}] ${baseTitle}` : baseTitle
   }
 
-  const openAddModal = async (dateToUse?: Date, defaultPeriod = 1): Promise<void> => {
+  const openAddModal = async (
+    dateToUse?: Date,
+    defaultPeriod = 1,
+    defaultType: ScheduleCategoryType = 'teaching'
+  ): Promise<void> => {
     const d = dateToUse || activeDate
     setSessionDate(formatDateToIso(d))
     setFormStartPeriod(defaultPeriod)
     setFormPeriodCount(1)
+    setFormType(defaultType)
+    const initialActivity =
+      defaultType === 'exam_graduation'
+        ? 'exam_graduation_compile_mcq'
+        : defaultType === 'other_duty'
+          ? 'duty_field_guide'
+          : 'exam_module_compile_mcq'
+    setFormActivityType(initialActivity)
+    const act = getActivityById(initialActivity)
+    setFormTitle(act?.label || '')
+    setFormQuantity(1)
+    setFormLocationType('hall')
 
     const semId = selectedSemesterId !== 'all' ? selectedSemesterId : semesters[0]?.id || ''
     setFormSemesterId(semId)
@@ -337,57 +389,103 @@ export const CalendarPage: React.FC = () => {
     e.preventDefault()
     setFormError(null)
 
-    if (!formSemesterId) {
-      setFormError('Vui lòng chọn khóa học.')
-      return
-    }
-    if (!formClassId) {
-      setFormError('Vui lòng chọn lớp học.')
-      return
-    }
-    if (!formLessonId) {
-      setFormError('Vui lòng chọn bài học và buổi học để xếp lịch.')
-      return
-    }
     if (!sessionDate) {
-      setFormError('Vui lòng chọn ngày học.')
+      setFormError('Vui lòng chọn ngày thực hiện.')
       return
     }
-
-    const selectedClass = classesList.find((c) => c.id === formClassId)
 
     // Calculate start & end time from chosen period & count
     const timeCalculated = calculatePeriodTime(formStartPeriod, formPeriodCount)
 
     setIsSubmitting(true)
     try {
-      const res = await window.api.schedules.create({
-        classId: formClassId,
-        lessonId: formLessonId,
-        sessionIndex: formSessionIndex,
-        semesterId: formSemesterId,
-        subjectId: selectedClass?.subjectId || '',
-        curriculumId: selectedClass?.curriculumId || undefined,
-        date: sessionDate,
-        startTime: timeCalculated.startTime,
-        endTime: timeCalculated.endTime,
-        room: sessionRoom.trim() || undefined,
-        notes: sessionNotes.trim() || undefined,
-        status: 'scheduled',
-        teacherId: user?.profileId || user?.id,
-        teacherName: user?.fullName
-      })
+      if (formType === 'teaching') {
+        if (!formSemesterId) {
+          setFormError('Vui lòng chọn khóa học.')
+          setIsSubmitting(false)
+          return
+        }
+        if (!formClassId) {
+          setFormError('Vui lòng chọn lớp học.')
+          setIsSubmitting(false)
+          return
+        }
+        if (!formLessonId) {
+          setFormError('Vui lòng chọn bài học và buổi học để xếp lịch.')
+          setIsSubmitting(false)
+          return
+        }
 
-      if (res.success) {
-        setStatusMessage({
-          type: 'success',
-          text: `Đã xếp lịch bài học lên lịch thành công!`
+        const selectedClass = classesList.find((c) => c.id === formClassId)
+
+        const res = await window.api.schedules.create({
+          type: 'teaching',
+          classId: formClassId,
+          lessonId: formLessonId,
+          sessionIndex: formSessionIndex,
+          semesterId: formSemesterId,
+          subjectId: selectedClass?.subjectId || '',
+          curriculumId: selectedClass?.curriculumId || undefined,
+          date: sessionDate,
+          startTime: timeCalculated.startTime,
+          endTime: timeCalculated.endTime,
+          room: sessionRoom.trim() || undefined,
+          locationType: formLocationType,
+          notes: sessionNotes.trim() || undefined,
+          status: 'scheduled',
+          teacherId: user?.profileId || user?.id,
+          teacherName: user?.fullName
         })
-        setShowAddSessionModal(false)
-        setSessionNotes('')
-        await loadData()
+
+        if (res.success) {
+          setStatusMessage({
+            type: 'success',
+            text: `Đã xếp lịch bài học lên lịch thành công!`
+          })
+          setShowAddSessionModal(false)
+          setSessionNotes('')
+          await loadData()
+        } else {
+          setFormError(res.error || 'Có lỗi xảy ra khi xếp lịch bài học.')
+        }
       } else {
-        setFormError(res.error || 'Có lỗi xảy ra khi xếp lịch bài học.')
+        // Non-class events: exam_module, exam_graduation, other_duty
+        if (!formActivityType) {
+          setFormError('Vui lòng chọn nội dung hoạt động/nhiệm vụ.')
+          setIsSubmitting(false)
+          return
+        }
+
+        const act = getActivityById(formActivityType)
+        const res = await window.api.schedules.create({
+          type: formType,
+          activityType: formActivityType,
+          title: formTitle.trim() || act?.label,
+          locationType: formLocationType,
+          quantity: formQuantity,
+          date: sessionDate,
+          startTime: timeCalculated.startTime,
+          endTime: timeCalculated.endTime,
+          room: sessionRoom.trim() || undefined,
+          notes: sessionNotes.trim() || undefined,
+          status: 'scheduled',
+          semesterId: formSemesterId || undefined,
+          teacherId: user?.profileId || user?.id,
+          teacherName: user?.fullName
+        })
+
+        if (res.success) {
+          setStatusMessage({
+            type: 'success',
+            text: `Đã lưu sự kiện "${formTitle || act?.label}" lên lịch thành công!`
+          })
+          setShowAddSessionModal(false)
+          setSessionNotes('')
+          setFormTitle('')
+          await loadData()
+        } else {
+          setFormError(res.error || 'Có lỗi xảy ra khi lưu sự kiện.')
+        }
       }
     } finally {
       setIsSubmitting(false)
@@ -452,19 +550,19 @@ export const CalendarPage: React.FC = () => {
       case 'theory':
         return (
           <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-            📘 Lý thuyết
+            Lý thuyết
           </span>
         )
       case 'practice':
         return (
           <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-            💻 Thực hành
+            Thực hành
           </span>
         )
       case 'exam':
         return (
           <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-            📝 Kiểm tra
+            Kiểm tra
           </span>
         )
     }
@@ -514,6 +612,38 @@ export const CalendarPage: React.FC = () => {
           chip: 'bg-blue-100/90 text-blue-900 border-blue-300'
         }
     }
+  }
+
+  // Schedule color palette mapping (including non-class events)
+  const getScheduleColor = (schedule: SessionScheduleItem) => {
+    if (schedule.type === 'exam_module') {
+      return {
+        bg: 'bg-purple-50',
+        border: 'border-purple-500',
+        dot: 'bg-purple-500',
+        text: 'text-purple-950',
+        chip: 'bg-purple-100/90 text-purple-900 border-purple-300'
+      }
+    }
+    if (schedule.type === 'exam_graduation') {
+      return {
+        bg: 'bg-amber-50',
+        border: 'border-amber-500',
+        dot: 'bg-amber-500',
+        text: 'text-amber-950',
+        chip: 'bg-amber-100/90 text-amber-900 border-amber-300'
+      }
+    }
+    if (schedule.type === 'other_duty') {
+      return {
+        bg: 'bg-emerald-50',
+        border: 'border-emerald-500',
+        dot: 'bg-emerald-500',
+        text: 'text-emerald-950',
+        chip: 'bg-emerald-100/90 text-emerald-900 border-emerald-300'
+      }
+    }
+    return getClassColor(schedule.classColor)
   }
 
   // ==========================================
@@ -752,11 +882,11 @@ export const CalendarPage: React.FC = () => {
           <Button
             size="sm"
             variant="primary"
-            className="rounded-lg px-3 font-semibold text-xs h-8 bg-black text-white hover:bg-neutral-800 flex items-center gap-1.5"
-            onPress={() => openAddModal()}
+            className="rounded-lg px-3 font-semibold text-xs h-8 bg-black text-white hover:bg-neutral-800 flex items-center gap-1.5 shadow-2xs"
+            onPress={() => openAddModal(undefined, 1, 'teaching')}
           >
             <span className="text-sm font-bold leading-none">+</span>
-            <span>Xếp lịch bài học</span>
+            <span>Thêm lịch trình</span>
           </Button>
         </div>
       </header>
@@ -851,7 +981,77 @@ export const CalendarPage: React.FC = () => {
               </div>
             </div>
 
-            {/* 2. Calendars List (Classes as Calendars) */}
+            {/* 2. Event Categories Filter */}
+            <div className="flex flex-col gap-2 border-t border-neutral-200/80 pt-3">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">
+                  Loại nhiệm vụ & sự kiện
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                {[
+                  {
+                    id: 'teaching' as ScheduleCategoryType,
+                    label: 'Giảng dạy theo lớp',
+                    dot: 'bg-blue-500',
+                    count: schedulesList.filter((s) => (s.type || 'teaching') === 'teaching').length
+                  },
+                  {
+                    id: 'exam_module' as ScheduleCategoryType,
+                    label: 'Thi kết thúc học phần',
+                    dot: 'bg-purple-500',
+                    count: schedulesList.filter((s) => s.type === 'exam_module').length
+                  },
+                  {
+                    id: 'exam_graduation' as ScheduleCategoryType,
+                    label: 'Thi tốt nghiệp',
+                    dot: 'bg-amber-500',
+                    count: schedulesList.filter((s) => s.type === 'exam_graduation').length
+                  },
+                  {
+                    id: 'other_duty' as ScheduleCategoryType,
+                    label: 'Nhiệm vụ chuyên môn khác',
+                    dot: 'bg-emerald-500',
+                    count: schedulesList.filter((s) => s.type === 'other_duty').length
+                  }
+                ].map((cat) => {
+                  const isChecked = visibleCategories.has(cat.id)
+                  return (
+                    <label
+                      key={cat.id}
+                      className="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-neutral-200/50 cursor-pointer text-xs"
+                    >
+                      <div className="flex items-center gap-2 overflow-hidden">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            setVisibleCategories((prev) => {
+                              const next = new Set(prev)
+                              if (next.has(cat.id)) {
+                                next.delete(cat.id)
+                              } else {
+                                next.add(cat.id)
+                              }
+                              return next
+                            })
+                          }}
+                          className="size-3.5 rounded border-neutral-300 text-neutral-900 focus:ring-0 cursor-pointer"
+                        />
+                        <span className={`size-2.5 rounded-full ${cat.dot} shrink-0`} />
+                        <span className="truncate font-medium text-neutral-800">{cat.label}</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-neutral-400 shrink-0 font-semibold">
+                        {cat.count}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 3. Calendars List (Classes as Calendars) */}
             <div className="flex flex-col gap-2 border-t border-neutral-200/80 pt-3">
               <div className="flex items-center justify-between px-1">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">
@@ -962,7 +1162,7 @@ export const CalendarPage: React.FC = () => {
                       {/* Event Chips List */}
                       <div className="flex-1 flex flex-col gap-1 overflow-y-auto max-h-[100px] pr-0.5">
                         {daySchedules.slice(0, 3).map((schedule) => {
-                          const color = getClassColor(schedule.classColor)
+                          const color = getScheduleColor(schedule)
                           const canDelete = isScheduleDeletable(schedule)
                           return (
                             <div
@@ -1117,7 +1317,7 @@ export const CalendarPage: React.FC = () => {
 
                           const topPx = Math.max(0, startMinutes * (64 / 60))
                           const heightPx = Math.max(36, durationMinutes * (64 / 60))
-                          const color = getClassColor(schedule.classColor)
+                          const color = getScheduleColor(schedule)
                           const canDelete = isScheduleDeletable(schedule)
 
                           return (
@@ -1137,7 +1337,13 @@ export const CalendarPage: React.FC = () => {
                                 </span>
                                 <div className="flex items-center gap-1">
                                   <span className="text-[9px] font-bold px-1 rounded bg-white/80 text-neutral-700">
-                                    {schedule.subjectCode}
+                                    {schedule.type && schedule.type !== 'teaching'
+                                      ? schedule.type === 'exam_module'
+                                        ? 'KTHP'
+                                        : schedule.type === 'exam_graduation'
+                                          ? 'TỐT NGHIỆP'
+                                          : 'CHUYÊN MÔN'
+                                      : schedule.subjectCode || 'LỚP'}
                                   </span>
                                   {canDelete && (
                                     <button
@@ -1158,7 +1364,9 @@ export const CalendarPage: React.FC = () => {
                                 {formatScheduleTitle(schedule)}
                               </h5>
                               <p className="text-[10px] text-neutral-600 truncate">
-                                {schedule.className} {schedule.room ? `• ${schedule.room}` : ''}
+                                {schedule.type && schedule.type !== 'teaching'
+                                  ? `${schedule.standardHours ? `${schedule.standardHours}h chuẩn • ` : ''}${schedule.room || (schedule.locationType === 'field' ? 'Thao trường' : 'Giảng đường')}`
+                                  : `${schedule.className} ${schedule.room ? `• ${schedule.room}` : ''}`}
                               </p>
                             </div>
                           )
@@ -1257,7 +1465,7 @@ export const CalendarPage: React.FC = () => {
 
                     const topPx = Math.max(0, startMinutes * (80 / 60))
                     const heightPx = Math.max(50, durationMinutes * (80 / 60))
-                    const color = getClassColor(schedule.classColor)
+                    const color = getScheduleColor(schedule)
                     const canDelete = isScheduleDeletable(schedule)
 
                     return (
@@ -1276,15 +1484,29 @@ export const CalendarPage: React.FC = () => {
                             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-white shadow-2xs text-neutral-900">
                               {schedule.startTime} - {schedule.endTime}
                             </span>
-                            {getLessonTypeBadge(schedule.lessonType)}
-                            <span className="font-bold text-xs text-neutral-600">
-                              [{schedule.subjectCode}] {schedule.subjectName}
-                            </span>
+                            {schedule.type && schedule.type !== 'teaching' ? (
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${WORKLOAD_CATEGORIES[schedule.type as ScheduleCategoryType]?.badgeClass || 'bg-neutral-100 text-neutral-800'}`}
+                              >
+                                {WORKLOAD_CATEGORIES[schedule.type as ScheduleCategoryType]?.label}
+                              </span>
+                            ) : (
+                              getLessonTypeBadge(schedule.lessonType || 'theory')
+                            )}
+                            {schedule.subjectCode && (
+                              <span className="font-bold text-xs text-neutral-600">
+                                [{schedule.subjectCode}] {schedule.subjectName}
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white/80 text-neutral-700">
-                              {schedule.className}
+                              {schedule.type && schedule.type !== 'teaching'
+                                ? schedule.standardHours
+                                  ? `${schedule.standardHours} giờ chuẩn`
+                                  : 'Nhiệm vụ'
+                                : schedule.className}
                             </span>
                             {canDelete && (
                               <button
@@ -1307,8 +1529,9 @@ export const CalendarPage: React.FC = () => {
                             {formatScheduleTitle(schedule)}
                           </h4>
                           <p className="text-xs text-neutral-500 mt-0.5">
-                            Bài {schedule.lessonOrder}: {schedule.lessonTitle} • Phòng:{' '}
-                            {schedule.room || 'Chưa xếp phòng'}
+                            {schedule.type && schedule.type !== 'teaching'
+                              ? `${schedule.quantity ? `Khối lượng: ${schedule.quantity} • ` : ''}Địa điểm: ${schedule.room || (schedule.locationType === 'field' ? 'Thao trường / Bãi tập' : 'Giảng đường')}`
+                              : `Bài ${schedule.lessonOrder}: ${schedule.lessonTitle} • Phòng: ${schedule.room || 'Chưa xếp phòng'}`}
                           </p>
                         </div>
                       </div>
@@ -1328,314 +1551,630 @@ export const CalendarPage: React.FC = () => {
       {selectedScheduleDetail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-neutral-200 flex flex-col gap-4">
-            {/* Header */}
-            <div className="flex items-start justify-between pb-3 border-b border-neutral-100">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-neutral-900 text-white">
-                  {selectedScheduleDetail.subjectCode}
-                </span>
-                {getLessonTypeBadge(selectedScheduleDetail.lessonType)}
-              </div>
+            {selectedScheduleDetail.type && selectedScheduleDetail.type !== 'teaching' ? (
+              <>
+                {/* Non-class Header */}
+                <div className="flex items-start justify-between pb-3 border-b border-neutral-100">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${WORKLOAD_CATEGORIES[selectedScheduleDetail.type as ScheduleCategoryType]?.badgeClass || 'bg-neutral-100 text-neutral-800'}`}
+                    >
+                      {WORKLOAD_CATEGORIES[selectedScheduleDetail.type as ScheduleCategoryType]?.label}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedScheduleDetail(null)}
+                    className="size-7 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
+                  >
+                    ✕
+                  </button>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedScheduleDetail(null)}
-                className="size-7 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
-              >
-                ✕
-              </button>
-            </div>
+                {/* Title & Activity */}
+                <div>
+                  <h3 className="font-extrabold text-base text-neutral-900">
+                    {selectedScheduleDetail.title || getActivityById(selectedScheduleDetail.activityType)?.label}
+                  </h3>
+                  <p className="text-xs text-neutral-500 font-medium mt-0.5">
+                    {getActivityById(selectedScheduleDetail.activityType)?.label}
+                  </p>
+                </div>
 
-            {/* Title & Subject */}
-            <div>
-              <h3 className="font-extrabold text-base text-neutral-900">
-                {selectedScheduleDetail.lessonTitle}{' '}
-                {selectedScheduleDetail.lessonSessionCount > 1 && (
-                  <span className="text-sm font-semibold text-neutral-500">
-                    (Buổi {selectedScheduleDetail.sessionIndex}/{selectedScheduleDetail.lessonSessionCount})
-                  </span>
-                )}
-              </h3>
-              <p className="text-xs text-neutral-500 font-medium mt-0.5">
-                Học phần: {selectedScheduleDetail.subjectName}
-              </p>
-              <p className="text-xs text-neutral-500">
-                Bài {selectedScheduleDetail.lessonOrder}: {selectedScheduleDetail.lessonTitle}
-              </p>
-            </div>
+                {/* Details Grid */}
+                <div className="flex flex-col gap-2 p-3 rounded-2xl bg-neutral-50 border border-neutral-200/80 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">Thời gian:</span>
+                    <div className="flex items-center gap-1.5">
+                      {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime) && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-200 text-neutral-800">
+                          {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime)}
+                        </span>
+                      )}
+                      <span className="font-mono font-bold text-neutral-900">
+                        {selectedScheduleDetail.startTime} - {selectedScheduleDetail.endTime} ({selectedScheduleDetail.date})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">Khối lượng thực hiện:</span>
+                    <span className="font-bold text-neutral-900">
+                      {selectedScheduleDetail.quantity || selectedScheduleDetail.rawHours || 1}{' '}
+                      {getActivityById(selectedScheduleDetail.activityType)?.unit || 'đơn vị'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">Giờ giảng chưa quy đổi:</span>
+                    <span className="font-semibold text-neutral-800">
+                      {selectedScheduleDetail.rawHours ?? (selectedScheduleDetail.quantity || 1)} giờ / tiết
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 border-t border-neutral-200/60">
+                    <span className="font-bold text-neutral-900">Giờ chuẩn quy đổi:</span>
+                    <span className="font-mono font-extrabold text-sm text-primary">
+                      {selectedScheduleDetail.standardHours || 0} giờ chuẩn
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">Địa điểm / Hình thức:</span>
+                    <span className="font-medium text-neutral-800">
+                      {selectedScheduleDetail.room ||
+                        (selectedScheduleDetail.locationType === 'field'
+                          ? 'Thao trường / Bãi tập / Xưởng'
+                          : 'Giảng đường')}
+                    </span>
+                  </div>
+                  {selectedScheduleDetail.notes && (
+                    <div className="pt-1 border-t border-neutral-200/60 text-neutral-600">
+                      Ghi chú: {selectedScheduleDetail.notes}
+                    </div>
+                  )}
+                </div>
 
-            {/* Details Grid */}
-            <div className="flex flex-col gap-2 p-3 rounded-2xl bg-neutral-50 border border-neutral-200/80 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-neutral-500">Lớp học:</span>
-                <span className="font-bold text-neutral-900">
-                  {selectedScheduleDetail.className} ({selectedScheduleDetail.classCode})
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-neutral-500">Thời gian:</span>
-                <div className="flex items-center gap-1.5">
-                  {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime) && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-200 text-neutral-800">
-                      {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime)}
+                {/* Status Selector */}
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="font-semibold text-neutral-700">Trạng thái:</span>
+                  <select
+                    aria-label="Trạng thái"
+                    className="h-8 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-semibold focus:outline-none"
+                    value={selectedScheduleDetail.status}
+                    onChange={(e) =>
+                      handleUpdateStatus(
+                        selectedScheduleDetail.id,
+                        e.target.value as 'scheduled' | 'completed' | 'cancelled'
+                      )
+                    }
+                  >
+                    <option value="scheduled">Đã lên lịch</option>
+                    <option value="completed">Đã hoàn thành</option>
+                    <option value="cancelled">Đã hoãn/hủy</option>
+                  </select>
+                </div>
+
+                {/* Actions Footer */}
+                <div className="flex items-center justify-between pt-3 border-t border-neutral-100 text-xs">
+                  {isScheduleDeletable(selectedScheduleDetail) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDeleteSchedule(
+                          selectedScheduleDetail.id,
+                          selectedScheduleDetail.title || 'Sự kiện chuyên môn'
+                        )
+                      }
+                      className="text-danger-600 hover:underline font-semibold"
+                    >
+                      Xóa sự kiện khỏi lịch
+                    </button>
+                  ) : (
+                    <span className="text-neutral-400 italic text-[11px]">
+                      {selectedScheduleDetail.status === 'completed'
+                        ? 'Sự kiện đã hoàn thành'
+                        : 'Sự kiện đã diễn ra (quá hạn xóa)'}
                     </span>
                   )}
-                  <span className="font-mono font-bold text-neutral-900">
-                    {selectedScheduleDetail.startTime} - {selectedScheduleDetail.endTime} (
-                    {selectedScheduleDetail.date})
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-neutral-500">Phòng học:</span>
-                <span className="font-semibold text-neutral-900">
-                  {selectedScheduleDetail.room || 'Chưa xếp phòng'}
-                </span>
-              </div>
-              {selectedScheduleDetail.curriculumName && (
-                <div className="flex items-center justify-between">
-                  <span className="text-neutral-500">Chương trình:</span>
-                  <span className="text-neutral-700 truncate">
-                    {selectedScheduleDetail.curriculumName}
-                  </span>
-                </div>
-              )}
-              {selectedScheduleDetail.notes && (
-                <div className="pt-1 border-t border-neutral-200/60 text-neutral-600">
-                  Ghi chú: {selectedScheduleDetail.notes}
-                </div>
-              )}
-            </div>
 
-            {/* Status Selector */}
-            <div className="flex items-center justify-between text-xs pt-1">
-              <span className="font-semibold text-neutral-700">Trạng thái ca học:</span>
-              <select
-                aria-label="Trạng thái"
-                className="h-8 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-semibold focus:outline-none"
-                value={selectedScheduleDetail.status}
-                onChange={(e) =>
-                  handleUpdateStatus(
-                    selectedScheduleDetail.id,
-                    e.target.value as 'scheduled' | 'completed' | 'cancelled'
-                  )
-                }
-              >
-                <option value="scheduled">Đã lên lịch</option>
-                <option value="completed">Đã hoàn thành</option>
-                <option value="cancelled">Đã hoãn/hủy</option>
-              </select>
-            </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full px-4"
+                    onPress={() => setSelectedScheduleDetail(null)}
+                  >
+                    Đóng
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Class Header */}
+                <div className="flex items-start justify-between pb-3 border-b border-neutral-100">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-neutral-900 text-white">
+                      {selectedScheduleDetail.subjectCode}
+                    </span>
+                    {getLessonTypeBadge(selectedScheduleDetail.lessonType || 'theory')}
+                  </div>
 
-            {/* Actions Footer */}
-            <div className="flex items-center justify-between pt-3 border-t border-neutral-100 text-xs">
-              {isScheduleDeletable(selectedScheduleDetail) ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleDeleteSchedule(
-                      selectedScheduleDetail.id,
-                      selectedScheduleDetail.lessonTitle
-                    )
-                  }
-                  className="text-danger-600 hover:underline font-semibold"
-                >
-                  Xóa ca học khỏi lịch
-                </button>
-              ) : (
-                <span className="text-neutral-400 italic text-[11px]">
-                  {selectedScheduleDetail.status === 'completed'
-                    ? 'Ca học đã hoàn thành'
-                    : 'Ca học đã diễn ra (quá hạn xóa)'}
-                </span>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedScheduleDetail(null)}
+                    className="size-7 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
+                  >
+                    ✕
+                  </button>
+                </div>
 
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full"
-                  onPress={() => setSelectedScheduleDetail(null)}
-                >
-                  Đóng
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  className="rounded-full px-4 bg-black text-white hover:bg-neutral-800"
-                  onPress={() =>
-                    navigate({
-                      to: '/attendance',
-                      search: { scheduleId: selectedScheduleDetail.id }
-                    })
-                  }
-                >
-                  Điểm danh
-                </Button>
-              </div>
-            </div>
+                {/* Title & Subject */}
+                <div>
+                  <h3 className="font-extrabold text-base text-neutral-900">
+                    {selectedScheduleDetail.lessonTitle}{' '}
+                    {(selectedScheduleDetail.lessonSessionCount || 0) > 1 && (
+                      <span className="text-sm font-semibold text-neutral-500">
+                        (Buổi {selectedScheduleDetail.sessionIndex}/{selectedScheduleDetail.lessonSessionCount})
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-xs text-neutral-500 font-medium mt-0.5">
+                    Học phần: {selectedScheduleDetail.subjectName}
+                  </p>
+                  <p className="text-xs text-neutral-500">
+                    Bài {selectedScheduleDetail.lessonOrder}: {selectedScheduleDetail.lessonTitle}
+                  </p>
+                </div>
+
+                {/* Details Grid */}
+                <div className="flex flex-col gap-2 p-3 rounded-2xl bg-neutral-50 border border-neutral-200/80 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">Lớp học:</span>
+                    <span className="font-bold text-neutral-900">
+                      {selectedScheduleDetail.className} ({selectedScheduleDetail.classCode})
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">Thời gian:</span>
+                    <div className="flex items-center gap-1.5">
+                      {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime) && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-200 text-neutral-800">
+                          {formatPeriodDisplay(selectedScheduleDetail.startTime, selectedScheduleDetail.endTime)}
+                        </span>
+                      )}
+                      <span className="font-mono font-bold text-neutral-900">
+                        {selectedScheduleDetail.startTime} - {selectedScheduleDetail.endTime} (
+                        {selectedScheduleDetail.date})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">Phòng học:</span>
+                    <span className="font-semibold text-neutral-900">
+                      {selectedScheduleDetail.room || 'Chưa xếp phòng'}
+                    </span>
+                  </div>
+                  {selectedScheduleDetail.curriculumName && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-neutral-500">Chương trình:</span>
+                      <span className="text-neutral-700 truncate">
+                        {selectedScheduleDetail.curriculumName}
+                      </span>
+                    </div>
+                  )}
+                  {selectedScheduleDetail.notes && (
+                    <div className="pt-1 border-t border-neutral-200/60 text-neutral-600">
+                      Ghi chú: {selectedScheduleDetail.notes}
+                    </div>
+                  )}
+                </div>
+
+                {/* Status Selector */}
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="font-semibold text-neutral-700">Trạng thái ca học:</span>
+                  <select
+                    aria-label="Trạng thái"
+                    className="h-8 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-semibold focus:outline-none"
+                    value={selectedScheduleDetail.status}
+                    onChange={(e) =>
+                      handleUpdateStatus(
+                        selectedScheduleDetail.id,
+                        e.target.value as 'scheduled' | 'completed' | 'cancelled'
+                      )
+                    }
+                  >
+                    <option value="scheduled">Đã lên lịch</option>
+                    <option value="completed">Đã hoàn thành</option>
+                    <option value="cancelled">Đã hoãn/hủy</option>
+                  </select>
+                </div>
+
+                {/* Actions Footer */}
+                <div className="flex items-center justify-between pt-3 border-t border-neutral-100 text-xs">
+                  {isScheduleDeletable(selectedScheduleDetail) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDeleteSchedule(
+                          selectedScheduleDetail.id,
+                          selectedScheduleDetail.lessonTitle || 'Buổi học'
+                        )
+                      }
+                      className="text-danger-600 hover:underline font-semibold"
+                    >
+                      Xóa ca học khỏi lịch
+                    </button>
+                  ) : (
+                    <span className="text-neutral-400 italic text-[11px]">
+                      {selectedScheduleDetail.status === 'completed'
+                        ? 'Ca học đã hoàn thành'
+                        : 'Ca học đã diễn ra (quá hạn xóa)'}
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full"
+                      onPress={() => setSelectedScheduleDetail(null)}
+                    >
+                      Đóng
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      className="rounded-full px-4 bg-black text-white hover:bg-neutral-800"
+                      onPress={() =>
+                        navigate({
+                          to: '/attendance',
+                          search: { scheduleId: selectedScheduleDetail.id }
+                        })
+                      }
+                    >
+                      Điểm danh
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {/* ========================================================
-          MODAL: ADD SESSION TO CALENDAR (Multi-tier Syllabus Hierarchy)
+          MODAL: ADD SESSION TO CALENDAR (Multi-tier Syllabus Hierarchy & Non-Class Workload)
          ======================================================== */}
       {showAddSessionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl border border-neutral-200">
-            <h3 className="text-lg font-bold text-neutral-900">Xếp Lịch Bài Học Lên Lịch</h3>
-            <p className="text-xs text-neutral-500 mb-4">
-              Xếp buổi học thực tế dựa trên danh mục bài học trong giáo trình.
-            </p>
-
-            <form onSubmit={handleCreateSchedule} className="flex flex-col gap-4">
-              {/* Step 1: Semester Selection (ComboBox) */}
-              <ComboBox
-                fullWidth
-                selectedKey={formSemesterId || null}
-                onSelectionChange={(key) => handleFormSemesterChange(key ? String(key) : '')}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 sm:p-6 overflow-y-auto">
+          <div className="w-full max-w-3xl lg:max-w-4xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-neutral-200 my-6 max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 shrink-0">
+              <div>
+                <h3 className="text-xl font-bold text-neutral-900">Thêm Sự Kiện / Lịch Hoạt Động</h3>
+                <p className="text-xs text-neutral-500">
+                  Xếp buổi học theo lớp hoặc ghi nhận nhiệm vụ chuyên môn, thi cử.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddSessionModal(false)}
+                className="text-neutral-400 hover:text-neutral-600 p-1.5 rounded-full hover:bg-neutral-100 transition-colors text-base"
               >
-                <Label>1. Khóa học áp dụng</Label>
-                <ComboBox.InputGroup>
-                  <Input />
-                  <ComboBox.Trigger />
-                </ComboBox.InputGroup>
-                <ComboBox.Popover>
-                  <ListBox>
-                    {semesters.map((s) => (
-                      <ListBox.Item key={s.id} id={s.id} textValue={`${s.name} ${s.year ? `(${s.year})` : ''}`}>
-                        <span className="text-xs font-medium">
-                          {s.name} {s.year ? `(${s.year})` : ''}
-                        </span>
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </ComboBox.Popover>
-              </ComboBox>
+                ✕
+              </button>
+            </div>
 
-              {/* Step 2: Class Selection (ComboBox) */}
-              {availableClassesInForm.length === 0 ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label>2. Lớp học thực tế</Label>
-                  <p className="text-xs text-danger-500">
-                    Chưa có lớp học nào trong khóa học này. Vui lòng vào trang "Lớp học" để tạo lớp trước!
-                  </p>
-                </div>
-              ) : (
-                <ComboBox
-                  fullWidth
-                  selectedKey={formClassId || null}
-                  onSelectionChange={(key) => handleFormClassChange(key ? String(key) : '')}
-                >
-                  <Label>2. Lớp học thực tế</Label>
-                  <ComboBox.InputGroup>
-                    <Input />
-                    <ComboBox.Trigger />
-                  </ComboBox.InputGroup>
-                  <ComboBox.Popover>
-                    <ListBox>
-                      {availableClassesInForm.map((c) => (
-                        <ListBox.Item key={c.id} id={c.id} textValue={`[${c.code}] ${c.name} ${c.room || ''}`}>
-                          <div className="flex flex-col text-xs">
-                            <span className="font-semibold">[{c.code}] {c.name}</span>
-                            {c.room && <span className="text-[11px] text-neutral-500">Phòng: {c.room}</span>}
-                          </div>
-                          <ListBox.ItemIndicator />
-                        </ListBox.Item>
-                      ))}
-                    </ListBox>
-                  </ComboBox.Popover>
-                </ComboBox>
-              )}
-
-              {/* Step 3: Class's Subject Info Banner */}
-              {classesList.find((c) => c.id === formClassId) && (() => {
-                const sel = classesList.find((c) => c.id === formClassId)!
+            {/* Category Tabs */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-neutral-100 rounded-2xl mb-4 shrink-0">
+              {(Object.keys(WORKLOAD_CATEGORIES) as ScheduleCategoryType[]).map((cat) => {
+                const info = WORKLOAD_CATEGORIES[cat]
+                const isActive = formType === cat
                 return (
-                  <div className="flex flex-col gap-1 p-3 rounded-xl bg-neutral-50 border border-neutral-200/80 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-neutral-500">Học phần triển khai:</span>
-                      <span className="font-bold text-neutral-900">
-                        [{sel.subjectCode || 'HỌC PHẦN'}] {sel.subjectName || 'Chưa gán học phần'}
-                      </span>
-                    </div>
-                    {sel.curriculumName && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-neutral-500">Đối tượng đào tạo:</span>
-                        <span className="font-medium text-neutral-700">
-                          {sel.curriculumName}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )
-              })()}
-
-              {/* Step 4: Select Lesson & Session to Schedule (ComboBox) */}
-              <div className="flex flex-col gap-1.5">
-                {isLoadingLessons ? (
-                  <p className="text-xs text-neutral-400 animate-pulse">
-                    Đang tải danh mục bài học...
-                  </p>
-                ) : availableLessons.length === 0 ? (
-                  <>
-                    <Label>3. Bài học trong giáo trình</Label>
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                      Học phần này chưa có bài học nào trong giáo trình. Vui lòng vào trang{' '}
-                      <strong>Học phần</strong> để thêm bài học (Lý thuyết / Thực hành / Kiểm tra)
-                      trước khi xếp lịch!
-                    </div>
-                  </>
-                ) : (
-                  <ComboBox
-                    fullWidth
-                    selectedKey={formLessonId ? `${formLessonId}__${formSessionIndex}` : null}
-                    onSelectionChange={(key) => {
-                      if (key) {
-                        const [lId, sIdx] = String(key).split('__')
-                        setFormLessonId(lId)
-                        setFormSessionIndex(Number(sIdx))
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setFormType(cat)
+                      setFormError(null)
+                      if (cat !== 'teaching') {
+                        const defaultAct = WORKLOAD_ACTIVITIES.find((a) => a.category === cat)
+                        if (defaultAct) {
+                          setFormActivityType(defaultAct.id)
+                          setFormTitle(defaultAct.label)
+                        }
                       }
                     }}
+                    className={`py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-xl transition-all text-center leading-tight flex items-center justify-center ${
+                      isActive
+                        ? 'bg-white text-neutral-900 shadow-xs font-bold'
+                        : 'text-neutral-600 hover:text-neutral-900'
+                    }`}
                   >
-                    <Label>3. Bài học trong giáo trình</Label>
-                    <ComboBox.InputGroup>
-                      <Input />
-                      <ComboBox.Trigger />
-                    </ComboBox.InputGroup>
-                    <ComboBox.Popover>
-                      <ListBox>
-                        {availableLessons.flatMap((l) =>
-                          Array.from({ length: l.sessionCount }, (_, i) => {
-                            const key = `${l.id}__${i + 1}`
-                            const typeLabel =
-                              l.type === 'theory'
-                                ? '📘 Lý thuyết'
-                                : l.type === 'practice'
-                                  ? '💻 Thực hành'
-                                  : '📝 Kiểm tra'
-                            const textVal = `[${typeLabel}] Bài ${l.order}: ${l.title} ${l.sessionCount > 1 ? `(Buổi ${i + 1}/${l.sessionCount})` : ''}`
+                    <span>{info.label}</span>
+                  </button>
+                )
+              })}
+            </div>
 
-                            return (
-                              <ListBox.Item key={key} id={key} textValue={textVal}>
-                                <span className="text-xs">{textVal}</span>
+            <form onSubmit={handleCreateSchedule} className="flex flex-col gap-4 overflow-y-auto pr-1">
+              {formType === 'teaching' ? (
+                <>
+                  {/* Step 1 & 2: Semester & Class Selection */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <ComboBox
+                      fullWidth
+                      selectedKey={formSemesterId || null}
+                      onSelectionChange={(key) => handleFormSemesterChange(key ? String(key) : '')}
+                    >
+                      <Label>1. Khóa học áp dụng</Label>
+                      <ComboBox.InputGroup>
+                        <Input />
+                        <ComboBox.Trigger />
+                      </ComboBox.InputGroup>
+                      <ComboBox.Popover>
+                        <ListBox>
+                          {semesters.map((s) => (
+                            <ListBox.Item key={s.id} id={s.id} textValue={`${s.name} ${s.year ? `(${s.year})` : ''}`}>
+                              <span className="text-xs font-medium">
+                                {s.name} {s.year ? `(${s.year})` : ''}
+                              </span>
+                              <ListBox.ItemIndicator />
+                            </ListBox.Item>
+                          ))}
+                        </ListBox>
+                      </ComboBox.Popover>
+                    </ComboBox>
+
+                    {availableClassesInForm.length === 0 ? (
+                      <div className="flex flex-col gap-1.5">
+                        <Label>2. Lớp học thực tế</Label>
+                        <p className="text-xs text-danger-500">
+                          Chưa có lớp học nào trong khóa học này. Vui lòng vào trang "Lớp học" để tạo lớp trước!
+                        </p>
+                      </div>
+                    ) : (
+                      <ComboBox
+                        fullWidth
+                        selectedKey={formClassId || null}
+                        onSelectionChange={(key) => handleFormClassChange(key ? String(key) : '')}
+                      >
+                        <Label>2. Lớp học thực tế</Label>
+                        <ComboBox.InputGroup>
+                          <Input />
+                          <ComboBox.Trigger />
+                        </ComboBox.InputGroup>
+                        <ComboBox.Popover>
+                          <ListBox>
+                            {availableClassesInForm.map((c) => (
+                              <ListBox.Item key={c.id} id={c.id} textValue={`[${c.code}] ${c.name} ${c.room || ''}`}>
+                                <div className="flex flex-col text-xs">
+                                  <span className="font-semibold">[{c.code}] {c.name}</span>
+                                  {c.room && <span className="text-[11px] text-neutral-500">Phòng: {c.room}</span>}
+                                </div>
                                 <ListBox.ItemIndicator />
                               </ListBox.Item>
-                            )
-                          })
+                            ))}
+                          </ListBox>
+                        </ComboBox.Popover>
+                      </ComboBox>
+                    )}
+                  </div>
+
+                  {/* Step 3: Class's Subject Info Banner */}
+                  {classesList.find((c) => c.id === formClassId) && (() => {
+                    const sel = classesList.find((c) => c.id === formClassId)!
+                    return (
+                      <div className="flex flex-col gap-1 p-3 rounded-xl bg-neutral-50 border border-neutral-200/80 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-neutral-500">Học phần triển khai:</span>
+                          <span className="font-bold text-neutral-900">
+                            [{sel.subjectCode || 'HỌC PHẦN'}] {sel.subjectName || 'Chưa gán học phần'}
+                          </span>
+                        </div>
+                        {sel.curriculumName && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-neutral-500">Đối tượng đào tạo:</span>
+                            <span className="font-medium text-neutral-700">
+                              {sel.curriculumName}
+                            </span>
+                          </div>
                         )}
-                      </ListBox>
-                    </ComboBox.Popover>
-                  </ComboBox>
-                )}
-              </div>
+                      </div>
+                    )
+                  })()}
+
+                  {/* Step 4: Select Lesson & Session to Schedule (ComboBox) */}
+                  <div className="flex flex-col gap-1.5">
+                    {isLoadingLessons ? (
+                      <p className="text-xs text-neutral-400 animate-pulse">
+                        Đang tải danh mục bài học...
+                      </p>
+                    ) : availableLessons.length === 0 ? (
+                      <>
+                        <Label>3. Bài học trong giáo trình</Label>
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                          Học phần này chưa có bài học nào trong giáo trình. Vui lòng vào trang{' '}
+                          <strong>Học phần</strong> để thêm bài học (Lý thuyết / Thực hành / Kiểm tra)
+                          trước khi xếp lịch!
+                        </div>
+                      </>
+                    ) : (
+                      <ComboBox
+                        fullWidth
+                        selectedKey={formLessonId ? `${formLessonId}__${formSessionIndex}` : null}
+                        onSelectionChange={(key) => {
+                          if (key) {
+                            const [lId, sIdx] = String(key).split('__')
+                            setFormLessonId(lId)
+                            setFormSessionIndex(Number(sIdx))
+                          }
+                        }}
+                      >
+                        <Label>3. Bài học trong giáo trình</Label>
+                        <ComboBox.InputGroup>
+                          <Input />
+                          <ComboBox.Trigger />
+                        </ComboBox.InputGroup>
+                        <ComboBox.Popover>
+                          <ListBox>
+                            {availableLessons.flatMap((l) =>
+                              Array.from({ length: l.sessionCount }, (_, i) => {
+                                const key = `${l.id}__${i + 1}`
+                                const typeLabel =
+                                  l.type === 'theory'
+                                    ? 'Lý thuyết'
+                                    : l.type === 'practice'
+                                      ? 'Thực hành'
+                                      : 'Kiểm tra'
+                                const textVal = `[${typeLabel}] Bài ${l.order}: ${l.title} ${l.sessionCount > 1 ? `(Buổi ${i + 1}/${l.sessionCount})` : ''}`
+
+                                return (
+                                  <ListBox.Item key={key} id={key} textValue={textVal}>
+                                    <span className="text-xs">{textVal}</span>
+                                    <ListBox.ItemIndicator />
+                                  </ListBox.Item>
+                                )
+                              })
+                            )}
+                          </ListBox>
+                        </ComboBox.Popover>
+                      </ComboBox>
+                    )}
+                  </div>
+
+                  {/* Location Type Selector */}
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs font-semibold text-neutral-800">Địa điểm giảng dạy</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFormLocationType('hall')}
+                        className={`p-2.5 rounded-xl border text-left text-xs transition-colors ${
+                          formLocationType === 'hall'
+                            ? 'border-blue-600 bg-blue-50/60 text-blue-950 font-semibold'
+                            : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                        }`}
+                      >
+                        Giảng đường
+                        <span className="block text-[11px] text-neutral-500 font-normal mt-0.5">
+                          Hệ số: 1.0 (ngày) / 1.2 (đêm)
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormLocationType('field')}
+                        className={`p-2.5 rounded-xl border text-left text-xs transition-colors ${
+                          formLocationType === 'field'
+                            ? 'border-blue-600 bg-blue-50/60 text-blue-950 font-semibold'
+                            : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                        }`}
+                      >
+                        Thao trường / Bãi tập / Xưởng
+                        <span className="block text-[11px] text-neutral-500 font-normal mt-0.5">
+                          Hệ số: 1.2 (ngày) / 1.5 (đêm)
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Non-class Events Form (exam_module, exam_graduation, other_duty) */}
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs font-semibold text-neutral-800">
+                      Nội dung hoạt động / Nhiệm vụ
+                    </Label>
+                    <select
+                      className="h-10 w-full rounded-xl border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                      value={formActivityType}
+                      onChange={(e) => {
+                        const actId = e.target.value
+                        setFormActivityType(actId)
+                        const found = getActivityById(actId)
+                        if (found) {
+                          setFormTitle(found.label)
+                          if (found.locationType) {
+                            setFormLocationType(found.locationType)
+                          }
+                        }
+                      }}
+                    >
+                      {WORKLOAD_ACTIVITIES.filter((a) => a.category === formType).map((a) => (
+                        <option key={a.id} value={a.id}>
+                          [{a.coefficient}h/{a.unit}] {a.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <TextField fullWidth name="formTitle">
+                    <Label>Tiêu đề / Chi tiết sự kiện</Label>
+                    <Input
+                      value={formTitle}
+                      onChange={(e) => setFormTitle(e.target.value)}
+                      placeholder="Nhập tiêu đề hoặc ghi chú tóm tắt..."
+                    />
+                  </TextField>
+
+                  {/* Quantity and Location Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(() => {
+                      const currentAct = getActivityById(formActivityType)
+                      const isPeriodUnit = currentAct?.unit === 'tiết'
+                      return (
+                        <div className="flex flex-col gap-1.5">
+                          <Label className="text-xs font-semibold text-neutral-800">
+                            Khối lượng thực hiện ({currentAct?.unit || 'đơn vị'})
+                          </Label>
+                          {isPeriodUnit ? (
+                            <div className="h-9 px-3 flex items-center rounded-xl bg-neutral-100 border border-neutral-200 text-xs text-neutral-700">
+                              Đồng bộ với số tiết chọn bên dưới ({formPeriodCount} tiết)
+                            </div>
+                          ) : (
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              className="h-9 w-full rounded-xl border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                              value={formQuantity}
+                              onChange={(e) => setFormQuantity(Math.max(1, Number(e.target.value) || 1))}
+                            />
+                          )}
+                        </div>
+                      )
+                    })()}
+
+                    <div className="flex flex-col gap-1.5">
+                      <Label className="text-xs font-semibold text-neutral-800">Địa điểm thực hiện</Label>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setFormLocationType('hall')}
+                          className={`flex-1 h-9 rounded-xl border text-xs font-medium transition-colors ${
+                            formLocationType === 'hall'
+                              ? 'border-purple-600 bg-purple-50 text-purple-950 font-semibold'
+                              : 'border-neutral-200 bg-white text-neutral-700'
+                          }`}
+                        >
+                          Giảng đường
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormLocationType('field')}
+                          className={`flex-1 h-9 rounded-xl border text-xs font-medium transition-colors ${
+                            formLocationType === 'field'
+                              ? 'border-purple-600 bg-purple-50 text-purple-950 font-semibold'
+                              : 'border-neutral-200 bg-white text-neutral-700'
+                          }`}
+                        >
+                          Thao trường / Bãi tập
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
 
               {/* Date & Room Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <TextField isRequired fullWidth name="sessionDate">
-                  <Label>Ngày học</Label>
+                  <Label>Ngày thực hiện</Label>
                   <Input
                     type="date"
                     value={sessionDate}
@@ -1644,10 +2183,11 @@ export const CalendarPage: React.FC = () => {
                 </TextField>
 
                 <TextField fullWidth name="sessionRoom">
-                  <Label>Phòng học / Địa điểm</Label>
+                  <Label>Phòng học / Địa điểm cụ thể</Label>
                   <Input
                     value={sessionRoom}
                     onChange={(e) => setSessionRoom(e.target.value)}
+                    placeholder="VD: P.203, Thao trường 1..."
                   />
                 </TextField>
               </div>
@@ -1669,21 +2209,21 @@ export const CalendarPage: React.FC = () => {
                         }
                       }}
                     >
-                      <optgroup label="🌅 Buổi Sáng (07:00 - 11:05)">
+                      <optgroup label="Buổi Sáng (07:00 - 11:05)">
                         {SCHOOL_PERIODS.filter((p) => p.session === 'morning').map((p) => (
                           <option key={p.period} value={p.period}>
                             {p.name} ({p.startTime} - {p.endTime})
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="☀️ Buổi Chiều (13:30 - 15:55)">
+                      <optgroup label="Buổi Chiều (13:30 - 15:55)">
                         {SCHOOL_PERIODS.filter((p) => p.session === 'afternoon').map((p) => (
                           <option key={p.period} value={p.period}>
                             {p.name} ({p.startTime} - {p.endTime})
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="🌙 Buổi Tối (18:15 - 20:40)">
+                      <optgroup label="Buổi Tối (18:15 - 20:40)">
                         {SCHOOL_PERIODS.filter((p) => p.session === 'night').map((p) => (
                           <option key={p.period} value={p.period}>
                             {p.name} ({p.startTime} - {p.endTime})
@@ -1694,7 +2234,7 @@ export const CalendarPage: React.FC = () => {
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <Label className="text-xs font-semibold text-neutral-800">2. Số tiết học</Label>
+                    <Label className="text-xs font-semibold text-neutral-800">2. Số tiết thực hiện</Label>
                     <select
                       className="h-9 w-full rounded-xl border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
                       value={formPeriodCount}
@@ -1705,7 +2245,7 @@ export const CalendarPage: React.FC = () => {
                         (_, idx) => idx + 1
                       ).map((count) => (
                         <option key={count} value={count}>
-                          {count} tiết ({count * 45} phút)
+                          {count} tiết ({count * PERIOD_MINUTES} phút)
                         </option>
                       ))}
                     </select>
@@ -1729,18 +2269,86 @@ export const CalendarPage: React.FC = () => {
                 })()}
               </div>
 
+              {/* Workload Conversion Preview Card */}
+              {(() => {
+                const calculated = calculatePeriodTime(formStartPeriod, formPeriodCount)
+                const isNight = calculated.startTime >= '18:00'
+
+                if (formType === 'teaching') {
+                  const multiplier = getTeachingMultiplier(isNight, formLocationType)
+                  const rawHours = formPeriodCount // 1 tiết = 1 giờ giảng chưa quy đổi
+                  const standardHours = Number((rawHours * multiplier).toFixed(2))
+
+                  return (
+                    <div className="p-3 rounded-2xl bg-blue-50/70 border border-blue-200/80 text-xs flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between font-semibold text-blue-950">
+                        <span>Quy đổi giờ giảng chuẩn:</span>
+                        <span className="text-sm font-bold text-blue-700">{standardHours} giờ chuẩn</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-1 border-t border-blue-200/60 text-[11px] text-blue-900">
+                        <div>
+                          <span className="text-blue-700/80">Số tiết / Giờ chưa quy đổi:</span>
+                          <p className="font-semibold">{rawHours} tiết ({rawHours}h)</p>
+                        </div>
+                        <div>
+                          <span className="text-blue-700/80">Địa điểm & Thời gian:</span>
+                          <p className="font-semibold">
+                            {formLocationType === 'hall' ? 'Giảng đường' : 'Thao trường'} ({isNight ? 'Ban đêm' : 'Ban ngày'})
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-blue-700/80">Hệ số quy đổi:</span>
+                          <p className="font-semibold">x {multiplier.toFixed(1)}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                } else {
+                  const currentAct = getActivityById(formActivityType)
+                  const coeff = currentAct?.coefficient || 1.0
+                  const isPeriodUnit = currentAct?.unit === 'tiết'
+                  const effectiveQuantity = isPeriodUnit ? formPeriodCount : formQuantity
+                  const standardHours = Number((effectiveQuantity * coeff).toFixed(2))
+                  const rawHours = isPeriodUnit ? formPeriodCount : standardHours
+
+                  return (
+                    <div className="p-3 rounded-2xl bg-purple-50/70 border border-purple-200/80 text-xs flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between font-semibold text-purple-950">
+                        <span>Định mức giờ chuẩn:</span>
+                        <span className="text-sm font-bold text-purple-700">{standardHours} giờ chuẩn</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-1 border-t border-purple-200/60 text-[11px] text-purple-900">
+                        <div>
+                          <span className="text-purple-700/80">Khối lượng thực hiện:</span>
+                          <p className="font-semibold">{effectiveQuantity} {currentAct?.unit || 'đơn vị'}</p>
+                        </div>
+                        <div>
+                          <span className="text-purple-700/80">Định mức áp dụng:</span>
+                          <p className="font-semibold">{coeff} giờ chuẩn / {currentAct?.unit}</p>
+                        </div>
+                        <div>
+                          <span className="text-purple-700/80">Giờ chưa quy đổi:</span>
+                          <p className="font-semibold">{rawHours}h</p>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                }
+              })()}
+
               {/* Notes */}
               <TextField fullWidth name="notes">
                 <Label>Ghi chú (tuỳ chọn)</Label>
                 <Input
                   value={sessionNotes}
                   onChange={(e) => setSessionNotes(e.target.value)}
+                  placeholder="Ghi chú thêm về buổi học hoặc nhiệm vụ..."
                 />
               </TextField>
 
               {formError && <p className="text-xs text-danger-600 font-medium">{formError}</p>}
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
                 <Button
                   size="sm"
                   variant="outline"
@@ -1756,12 +2364,13 @@ export const CalendarPage: React.FC = () => {
                   className="rounded-full px-5 bg-black text-white hover:bg-neutral-800"
                   isPending={isSubmitting}
                   isDisabled={
-                    availableClassesInForm.length === 0 ||
-                    availableLessons.length === 0 ||
-                    !formLessonId
+                    isSubmitting ||
+                    !sessionDate ||
+                    (formType === 'teaching' && (availableClassesInForm.length === 0 || availableLessons.length === 0 || !formLessonId)) ||
+                    (formType !== 'teaching' && !formActivityType)
                   }
                 >
-                  Lưu buổi học
+                  Lưu lên lịch
                 </Button>
               </div>
             </form>
@@ -1776,8 +2385,8 @@ export const CalendarPage: React.FC = () => {
         <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-neutral-200 flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <div className="size-10 rounded-full bg-danger-50 text-danger-600 flex items-center justify-center font-bold text-lg shrink-0">
-                ⚠️
+              <div className="size-10 rounded-full bg-danger-50 text-danger-600 flex items-center justify-center font-bold text-base shrink-0">
+                !
               </div>
               <div>
                 <h3 className="font-extrabold text-base text-neutral-900">Xóa ca học khỏi lịch?</h3>

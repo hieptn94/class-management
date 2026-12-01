@@ -8,36 +8,40 @@ import {
   classes,
   profiles
 } from '../db/schema'
+import {
+  TEACHER_ANNUAL_STANDARD_QUOTA,
+  TEACHER_ANNUAL_RESEARCH_QUOTA,
+  PERIOD_MINUTES,
+  NIGHT_START_TIME,
+  getActivityById,
+  getTeachingMultiplier,
+  WORKLOAD_CATEGORIES,
+  ScheduleCategoryType,
+  LocationType
+} from '../utils/workloadRules'
 
-// 45-minute period configuration
-export const PERIOD_MINUTES = 45
-export const NIGHT_START_TIME = '18:00'
-
-// Workload Multiplier Rules:
-// - Theory: Day 1.0, Night 1.2
-// - Practice: Day 1.2, Night 1.5
-// - Exam: 0.3
+// Legacy Workload Multiplier Rules (for backward compatibility in UI):
 export const WORKLOAD_CONFIG = {
   theory: {
     label: 'Lý thuyết',
     subLabel: 'Concept',
     dayMultiplier: 1.0,
     nightMultiplier: 1.2,
-    color: '#3b82f6' // Blue
+    color: '#3b82f6'
   },
   practice: {
     label: 'Thực hành',
     subLabel: 'Practice',
     dayMultiplier: 1.2,
     nightMultiplier: 1.5,
-    color: '#10b981' // Emerald
+    color: '#10b981'
   },
   exam: {
     label: 'Kiểm tra',
     subLabel: 'Exam / Example',
     dayMultiplier: 0.3,
     nightMultiplier: 0.3,
-    color: '#f59e0b' // Amber
+    color: '#f59e0b'
   }
 } as const
 
@@ -48,6 +52,7 @@ export interface WorkloadFilters {
   status?: 'all' | 'completed' | 'scheduled'
   startDate?: string // YYYY-MM-DD
   endDate?: string // YYYY-MM-DD
+  type?: string
 }
 
 export function parseTimeToMinutes(timeStr: string): number {
@@ -68,14 +73,14 @@ export function registerAnalyticsIpcHandlers(): void {
           classId,
           status = 'all',
           startDate,
-          endDate
+          endDate,
+          type = 'all'
         } = filters
 
         // Build query conditions
         const conditions = []
 
         if (teacherId) {
-          // Resolve teacherId whether it was passed as profile.id or account.id
           const matchingProfiles = db
             .select({ id: profiles.id })
             .from(profiles)
@@ -87,6 +92,10 @@ export function registerAnalyticsIpcHandlers(): void {
             candidateIds.add(p.id)
           }
           conditions.push(inArray(sessionSchedules.teacherId, Array.from(candidateIds)))
+        }
+
+        if (type && type !== 'all') {
+          conditions.push(eq(sessionSchedules.type, type as any))
         }
 
         if (semesterId && semesterId !== 'all') {
@@ -111,10 +120,17 @@ export function registerAnalyticsIpcHandlers(): void {
 
         const whereClause = conditions.length > 0 ? and(...conditions) : undefined
 
-        // Query session schedules joined with lessons, subjects, classes, profiles
+        // Query session schedules joined with lessons, subjects, classes
         const query = db
           .select({
             scheduleId: sessionSchedules.id,
+            type: sessionSchedules.type,
+            title: sessionSchedules.title,
+            activityType: sessionSchedules.activityType,
+            locationType: sessionSchedules.locationType,
+            quantity: sessionSchedules.quantity,
+            standardHours: sessionSchedules.standardHours,
+            rawHours: sessionSchedules.rawHours,
             classId: sessionSchedules.classId,
             className: classes.name,
             classCode: classes.code,
@@ -130,13 +146,14 @@ export function registerAnalyticsIpcHandlers(): void {
             startTime: sessionSchedules.startTime,
             endTime: sessionSchedules.endTime,
             status: sessionSchedules.status,
+            room: sessionSchedules.room,
             teacherId: sessionSchedules.teacherId,
             teacherName: sessionSchedules.teacherName
           })
           .from(sessionSchedules)
-          .innerJoin(lessons, eq(sessionSchedules.lessonId, lessons.id))
-          .innerJoin(subjects, eq(sessionSchedules.subjectId, subjects.id))
-          .innerJoin(classes, eq(sessionSchedules.classId, classes.id))
+          .leftJoin(lessons, eq(sessionSchedules.lessonId, lessons.id))
+          .leftJoin(subjects, eq(sessionSchedules.subjectId, subjects.id))
+          .leftJoin(classes, eq(sessionSchedules.classId, classes.id))
 
         const rows = whereClause ? query.where(whereClause).all() : query.all()
 
@@ -147,6 +164,41 @@ export function registerAnalyticsIpcHandlers(): void {
         let scheduledSessions = 0
         let nonStandardCount = 0
 
+        // Categories Breakdown: Teaching, Module Exam, Graduation Exam, Other Duties
+        const categoriesBreakdown = {
+          teaching: {
+            count: 0,
+            rawHours: 0,
+            convertedHours: 0,
+            dayHours: 0,
+            nightHours: 0,
+            hallHours: 0,
+            fieldHours: 0
+          },
+          exam_module: {
+            count: 0,
+            rawHours: 0,
+            convertedHours: 0,
+            compileHours: 0,
+            proctorHours: 0,
+            gradeHours: 0
+          },
+          exam_graduation: {
+            count: 0,
+            rawHours: 0,
+            convertedHours: 0,
+            compileHours: 0,
+            proctorHours: 0,
+            gradeHours: 0
+          },
+          other_duty: {
+            count: 0,
+            rawHours: 0,
+            convertedHours: 0
+          }
+        }
+
+        // Backward-compatible type breakdown
         const typeBreakdown = {
           theory: {
             count: 0,
@@ -207,6 +259,10 @@ export function registerAnalyticsIpcHandlers(): void {
         }
 
         const subjectMap = new Map<string, SubjectAccumulator>()
+        const activitiesList: any[] = []
+
+        let overallRawHours = 0
+        let overallConvertedHours = 0
 
         for (const row of rows) {
           totalSessions += 1
@@ -216,103 +272,202 @@ export function registerAnalyticsIpcHandlers(): void {
           const startM = parseTimeToMinutes(row.startTime)
           const endM = parseTimeToMinutes(row.endTime)
           const durationMinutes = Math.max(0, endM - startM)
+          totalRawMinutes += durationMinutes
 
           if (durationMinutes % PERIOD_MINUTES !== 0) {
             nonStandardCount += 1
           }
 
-          totalRawMinutes += durationMinutes
-
           const isNight = row.startTime >= NIGHT_START_TIME
-          const lType = (row.lessonType as 'theory' | 'practice' | 'exam') || 'theory'
-          const config = WORKLOAD_CONFIG[lType] || WORKLOAD_CONFIG.theory
-          const multiplier = isNight ? config.nightMultiplier : config.dayMultiplier
+          const itemType = (row.type as ScheduleCategoryType) || 'teaching'
 
-          const rawHours = durationMinutes / 60
-          const periods = durationMinutes / PERIOD_MINUTES
-          const convertedHours = rawHours * multiplier
-          const convertedPeriods = periods * multiplier
+          let itemRawHours = 0
+          let itemConvertedHours = 0
+          let itemCoefficient = 1.0
+          let itemUnit = 'tiết'
+          let activityTitle = row.title || ''
+          let itemGroup = 'teaching'
 
-          // Update type breakdown
-          const cat = typeBreakdown[lType] || typeBreakdown.theory
-          cat.count += 1
-          cat.rawMinutes += durationMinutes
-          if (isNight) {
-            cat.nightMinutes += durationMinutes
-            cat.nightHours += rawHours
-            cat.nightPeriods += periods
+          if (itemType === 'teaching') {
+            // Class Teaching
+            const locType: LocationType =
+              (row.locationType as LocationType) ||
+              (row.room?.toLowerCase().includes('thao trường') ||
+              row.room?.toLowerCase().includes('bãi tập')
+                ? 'field'
+                : 'hall')
+
+            itemCoefficient = getTeachingMultiplier(locType, isNight)
+            itemRawHours =
+              row.rawHours !== null && row.rawHours !== undefined
+                ? row.rawHours
+                : Math.round((durationMinutes / PERIOD_MINUTES) * 10) / 10
+
+            itemConvertedHours =
+              row.standardHours !== null && row.standardHours !== undefined
+                ? row.standardHours
+                : Math.round(itemRawHours * itemCoefficient * 10) / 10
+
+            activityTitle =
+              row.lessonTitle
+                ? `${row.lessonTitle} (${row.className || 'Lớp'})`
+                : row.title || 'Buổi giảng'
+
+            // Accumulate teaching category breakdown
+            categoriesBreakdown.teaching.count += 1
+            categoriesBreakdown.teaching.rawHours += itemRawHours
+            categoriesBreakdown.teaching.convertedHours += itemConvertedHours
+            if (isNight) {
+              categoriesBreakdown.teaching.nightHours += itemRawHours
+            } else {
+              categoriesBreakdown.teaching.dayHours += itemRawHours
+            }
+            if (locType === 'field') {
+              categoriesBreakdown.teaching.fieldHours += itemRawHours
+            } else {
+              categoriesBreakdown.teaching.hallHours += itemRawHours
+            }
+
+            // Legacy breakdown
+            const lType = (row.lessonType as 'theory' | 'practice' | 'exam') || 'theory'
+            const cat = typeBreakdown[lType] || typeBreakdown.theory
+            cat.count += 1
+            cat.rawMinutes += durationMinutes
+            if (isNight) {
+              cat.nightMinutes += durationMinutes
+              cat.nightHours += itemRawHours
+              cat.nightPeriods += itemRawHours
+            } else {
+              cat.dayMinutes += durationMinutes
+              cat.dayHours += itemRawHours
+              cat.dayPeriods += itemRawHours
+            }
+            cat.convertedHours += itemConvertedHours
+            cat.convertedPeriods += itemConvertedHours
+
+            // Subject breakdown
+            if (row.subjectId) {
+              if (!subjectMap.has(row.subjectId)) {
+                subjectMap.set(row.subjectId, {
+                  subjectId: row.subjectId,
+                  subjectCode: row.subjectCode || 'HP',
+                  subjectName: row.subjectName || 'Học phần',
+                  subjectColor: row.subjectColor || '#3b82f6',
+                  sessionCount: 0,
+                  rawMinutes: 0,
+                  convertedHours: 0,
+                  convertedPeriods: 0,
+                  theoryMinutes: 0,
+                  theoryConvertedHours: 0,
+                  practiceMinutes: 0,
+                  practiceConvertedHours: 0,
+                  examMinutes: 0,
+                  examConvertedHours: 0
+                })
+              }
+              const subj = subjectMap.get(row.subjectId)!
+              subj.sessionCount += 1
+              subj.rawMinutes += durationMinutes
+              subj.convertedHours += itemConvertedHours
+              subj.convertedPeriods += itemConvertedHours
+              if (lType === 'theory') {
+                subj.theoryMinutes += durationMinutes
+                subj.theoryConvertedHours += itemConvertedHours
+              } else if (lType === 'practice') {
+                subj.practiceMinutes += durationMinutes
+                subj.practiceConvertedHours += itemConvertedHours
+              } else if (lType === 'exam') {
+                subj.examMinutes += durationMinutes
+                subj.examConvertedHours += itemConvertedHours
+              }
+            }
           } else {
-            cat.dayMinutes += durationMinutes
-            cat.dayHours += rawHours
-            cat.dayPeriods += periods
-          }
-          cat.convertedHours += convertedHours
-          cat.convertedPeriods += convertedPeriods
+            // Non-class events (exam_module, exam_graduation, other_duty)
+            const activity = getActivityById(row.activityType)
+            itemCoefficient = activity?.coefficient || 1.0
+            itemUnit = activity?.unit || 'tiết'
+            itemGroup = activity?.group || 'duty'
 
-          // Update subject breakdown
-          if (!subjectMap.has(row.subjectId)) {
-            subjectMap.set(row.subjectId, {
-              subjectId: row.subjectId,
-              subjectCode: row.subjectCode,
-              subjectName: row.subjectName,
-              subjectColor: row.subjectColor || '#3b82f6',
-              sessionCount: 0,
-              rawMinutes: 0,
-              convertedHours: 0,
-              convertedPeriods: 0,
-              theoryMinutes: 0,
-              theoryConvertedHours: 0,
-              practiceMinutes: 0,
-              practiceConvertedHours: 0,
-              examMinutes: 0,
-              examConvertedHours: 0
-            })
+            itemRawHours =
+              row.rawHours !== null && row.rawHours !== undefined
+                ? row.rawHours
+                : (row.quantity ?? (activity?.unit === 'tiết' ? Math.round(durationMinutes / PERIOD_MINUTES) : 1))
+
+            itemConvertedHours =
+              row.standardHours !== null && row.standardHours !== undefined
+                ? row.standardHours
+                : Math.round(itemRawHours * itemCoefficient * 100) / 100
+
+            activityTitle = row.title || activity?.label || 'Nhiệm vụ chuyên môn'
+
+            if (itemType === 'exam_module') {
+              categoriesBreakdown.exam_module.count += 1
+              categoriesBreakdown.exam_module.rawHours += itemRawHours
+              categoriesBreakdown.exam_module.convertedHours += itemConvertedHours
+              if (itemGroup === 'compile') categoriesBreakdown.exam_module.compileHours += itemConvertedHours
+              else if (itemGroup === 'proctor') categoriesBreakdown.exam_module.proctorHours += itemConvertedHours
+              else if (itemGroup === 'grade') categoriesBreakdown.exam_module.gradeHours += itemConvertedHours
+            } else if (itemType === 'exam_graduation') {
+              categoriesBreakdown.exam_graduation.count += 1
+              categoriesBreakdown.exam_graduation.rawHours += itemRawHours
+              categoriesBreakdown.exam_graduation.convertedHours += itemConvertedHours
+              if (itemGroup === 'compile') categoriesBreakdown.exam_graduation.compileHours += itemConvertedHours
+              else if (itemGroup === 'proctor') categoriesBreakdown.exam_graduation.proctorHours += itemConvertedHours
+              else if (itemGroup === 'grade') categoriesBreakdown.exam_graduation.gradeHours += itemConvertedHours
+            } else if (itemType === 'other_duty') {
+              categoriesBreakdown.other_duty.count += 1
+              categoriesBreakdown.other_duty.rawHours += itemRawHours
+              categoriesBreakdown.other_duty.convertedHours += itemConvertedHours
+            }
           }
 
-          const subj = subjectMap.get(row.subjectId)!
-          subj.sessionCount += 1
-          subj.rawMinutes += durationMinutes
-          subj.convertedHours += convertedHours
-          subj.convertedPeriods += convertedPeriods
+          overallRawHours += itemRawHours
+          overallConvertedHours += itemConvertedHours
 
-          if (lType === 'theory') {
-            subj.theoryMinutes += durationMinutes
-            subj.theoryConvertedHours += convertedHours
-          } else if (lType === 'practice') {
-            subj.practiceMinutes += durationMinutes
-            subj.practiceConvertedHours += convertedHours
-          } else if (lType === 'exam') {
-            subj.examMinutes += durationMinutes
-            subj.examConvertedHours += convertedHours
-          }
+          activitiesList.push({
+            id: row.scheduleId,
+            date: row.date,
+            startTime: row.startTime,
+            endTime: row.endTime,
+            type: itemType,
+            categoryLabel: WORKLOAD_CATEGORIES[itemType]?.label || 'Khác',
+            group: itemGroup,
+            title: activityTitle,
+            activityType: row.activityType,
+            locationType: row.locationType || 'hall',
+            quantity: row.quantity ?? itemRawHours,
+            unit: itemUnit,
+            coefficient: itemCoefficient,
+            rawHours: Math.round(itemRawHours * 10) / 10,
+            standardHours: Math.round(itemConvertedHours * 10) / 10,
+            status: row.status,
+            room: row.room,
+            className: row.className,
+            subjectName: row.subjectName
+          })
         }
 
         // Summary calculations
-        const totalRawHours = Math.round((totalRawMinutes / 60) * 10) / 10
+        const totalRawHours = Math.round(overallRawHours * 10) / 10
         const totalPeriods = Math.round((totalRawMinutes / PERIOD_MINUTES) * 10) / 10
-
-        const totalConvertedHours =
-          Math.round(
-            (typeBreakdown.theory.convertedHours +
-              typeBreakdown.practice.convertedHours +
-              typeBreakdown.exam.convertedHours) *
-              10
-          ) / 10
-
-        const totalConvertedPeriods =
-          Math.round(
-            (typeBreakdown.theory.convertedPeriods +
-              typeBreakdown.practice.convertedPeriods +
-              typeBreakdown.exam.convertedPeriods) *
-              10
-          ) / 10
+        const totalConvertedHours = Math.round(overallConvertedHours * 10) / 10
+        const totalConvertedPeriods = totalConvertedHours
 
         const averageMultiplier =
           totalRawHours > 0
             ? Math.round((totalConvertedHours / totalRawHours) * 100) / 100
             : 1.0
 
-        // Calculate percentage for type breakdown
+        const quotaProgress = Math.min(
+          100,
+          Math.round((totalConvertedHours / TEACHER_ANNUAL_STANDARD_QUOTA) * 100)
+        )
+        const remainingQuota = Math.max(
+          0,
+          Math.round((TEACHER_ANNUAL_STANDARD_QUOTA - totalConvertedHours) * 10) / 10
+        )
+
+        // Calculate legacy percentage for type breakdown
         const totalConvertedSum =
           typeBreakdown.theory.convertedHours +
           typeBreakdown.practice.convertedHours +
@@ -364,7 +519,33 @@ export function registerAnalyticsIpcHandlers(): void {
             totalConvertedHours,
             totalConvertedPeriods,
             averageMultiplier,
-            nonStandardCount
+            nonStandardCount,
+            annualQuota: TEACHER_ANNUAL_STANDARD_QUOTA,
+            quotaProgress,
+            remainingQuota,
+            researchQuota: TEACHER_ANNUAL_RESEARCH_QUOTA
+          },
+          categories: {
+            teaching: {
+              ...categoriesBreakdown.teaching,
+              rawHours: Math.round(categoriesBreakdown.teaching.rawHours * 10) / 10,
+              convertedHours: Math.round(categoriesBreakdown.teaching.convertedHours * 10) / 10
+            },
+            exam_module: {
+              ...categoriesBreakdown.exam_module,
+              rawHours: Math.round(categoriesBreakdown.exam_module.rawHours * 10) / 10,
+              convertedHours: Math.round(categoriesBreakdown.exam_module.convertedHours * 10) / 10
+            },
+            exam_graduation: {
+              ...categoriesBreakdown.exam_graduation,
+              rawHours: Math.round(categoriesBreakdown.exam_graduation.rawHours * 10) / 10,
+              convertedHours: Math.round(categoriesBreakdown.exam_graduation.convertedHours * 10) / 10
+            },
+            other_duty: {
+              ...categoriesBreakdown.other_duty,
+              rawHours: Math.round(categoriesBreakdown.other_duty.rawHours * 10) / 10,
+              convertedHours: Math.round(categoriesBreakdown.other_duty.convertedHours * 10) / 10
+            }
           },
           breakdown: {
             theory: {
@@ -395,7 +576,8 @@ export function registerAnalyticsIpcHandlers(): void {
               nightHours: Math.round(typeBreakdown.exam.nightHours * 10) / 10
             }
           },
-          subjects: subjectWorkloads
+          subjects: subjectWorkloads,
+          activities: activitiesList.sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime))
         }
       } catch (error) {
         console.error('Error in analytics:get-teaching-workload:', error)

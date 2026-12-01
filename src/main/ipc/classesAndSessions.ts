@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import crypto from 'node:crypto'
-import { eq, desc, asc, and, gte, lte, or, sql } from 'drizzle-orm'
+import { eq, desc, asc, and, gte, lte, or, sql, isNull, ne } from 'drizzle-orm'
 import { getDb } from '../db'
 import {
   classes,
@@ -12,6 +12,14 @@ import {
   profiles,
   attendances
 } from '../db/schema'
+import {
+  getActivityById,
+  getTeachingMultiplier,
+  ScheduleCategoryType,
+  LocationType,
+  PERIOD_MINUTES,
+  NIGHT_START_TIME
+} from '../utils/workloadRules'
 
 export function registerClassesAndSessionsIpcHandlers(): void {
   const db = getDb()
@@ -274,7 +282,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
   }
 
   // ==========================================
-  // 3. SESSION SCHEDULES (LỊCH GIẢNG DẠY CỦA LỚP HỌC)
+  // 3. SESSION SCHEDULES (LỊCH GIẢNG DẠY CỦA LỚP HỌC & SỰ KIỆN CHUYÊN MÔN)
   // ==========================================
   ipcMain.handle(
     'schedules:list',
@@ -283,6 +291,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       payload?: {
         semesterId?: string
         classId?: string
+        type?: string
         date?: string // "YYYY-MM-DD"
         startDate?: string
         endDate?: string
@@ -295,25 +304,36 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         const query = db
           .select({
             id: sessionSchedules.id,
+            type: sessionSchedules.type,
+            title: sessionSchedules.title,
+            activityType: sessionSchedules.activityType,
+            locationType: sessionSchedules.locationType,
+            quantity: sessionSchedules.quantity,
+            standardHours: sessionSchedules.standardHours,
+            rawHours: sessionSchedules.rawHours,
             classId: sessionSchedules.classId,
             lessonId: sessionSchedules.lessonId,
             sessionIndex: sessionSchedules.sessionIndex,
             semesterId: sessionSchedules.semesterId,
             subjectId: sessionSchedules.subjectId,
             curriculumId: sessionSchedules.curriculumId,
+            teacherId: sessionSchedules.teacherId,
+            teacherName: sessionSchedules.teacherName,
             date: sessionSchedules.date,
             startTime: sessionSchedules.startTime,
             endTime: sessionSchedules.endTime,
             room: sessionSchedules.room,
             status: sessionSchedules.status,
+            evaluation: sessionSchedules.evaluation,
             notes: sessionSchedules.notes,
             createdAt: sessionSchedules.createdAt,
-            // From lesson
+            updatedAt: sessionSchedules.updatedAt,
+            // From lesson (optional if not class teaching)
             lessonTitle: lessons.title,
             lessonOrder: lessons.order,
             lessonType: lessons.type,
             lessonSessionCount: lessons.sessionCount,
-            // From class, subject, semester, curriculum
+            // From class, subject, semester, curriculum (optional if not class teaching)
             className: classes.name,
             classCode: classes.code,
             classColor: classes.color,
@@ -325,17 +345,28 @@ export function registerClassesAndSessionsIpcHandlers(): void {
             curriculumCode: curricula.code
           })
           .from(sessionSchedules)
-          .innerJoin(lessons, eq(sessionSchedules.lessonId, lessons.id))
-          .innerJoin(classes, eq(sessionSchedules.classId, classes.id))
-          .innerJoin(subjects, eq(sessionSchedules.subjectId, subjects.id))
-          .innerJoin(semesters, eq(sessionSchedules.semesterId, semesters.id))
+          .leftJoin(lessons, eq(sessionSchedules.lessonId, lessons.id))
+          .leftJoin(classes, eq(sessionSchedules.classId, classes.id))
+          .leftJoin(subjects, eq(sessionSchedules.subjectId, subjects.id))
+          .leftJoin(semesters, eq(sessionSchedules.semesterId, semesters.id))
           .leftJoin(curricula, eq(sessionSchedules.curriculumId, curricula.id))
           .orderBy(sessionSchedules.date, sessionSchedules.startTime)
 
         const conditions: any[] = []
 
+        if (payload?.type && payload.type !== 'all') {
+          conditions.push(eq(sessionSchedules.type, payload.type as any))
+        }
+
         if (payload?.semesterId && payload.semesterId !== 'all') {
-          conditions.push(eq(sessionSchedules.semesterId, payload.semesterId))
+          // If a semester is filtered, include events matching this semester OR non-class events
+          conditions.push(
+            or(
+              eq(sessionSchedules.semesterId, payload.semesterId),
+              isNull(sessionSchedules.semesterId),
+              ne(sessionSchedules.type, 'teaching')
+            )
+          )
         }
 
         if (payload?.classId) {
@@ -373,8 +404,15 @@ export function registerClassesAndSessionsIpcHandlers(): void {
     async (
       _event,
       payload: {
-        classId: string
-        lessonId: string
+        type?: ScheduleCategoryType
+        title?: string
+        activityType?: string
+        locationType?: LocationType
+        quantity?: number
+        standardHours?: number
+        rawHours?: number
+        classId?: string
+        lessonId?: string
         sessionIndex?: number
         semesterId?: string
         subjectId?: string
@@ -390,24 +428,14 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       }
     ) => {
       try {
-        if (!payload.classId) return { success: false, error: 'Vui lòng chọn lớp học.' }
-        if (!payload.lessonId) return { success: false, error: 'Vui lòng chọn bài học trong giáo trình.' }
-        if (!payload.date) return { success: false, error: 'Vui lòng chọn ngày học.' }
+        if (!payload.date) return { success: false, error: 'Vui lòng chọn ngày thực hiện.' }
         if (!payload.startTime || !payload.endTime) {
-          return { success: false, error: 'Vui lòng nhập khung giờ học.' }
+          return { success: false, error: 'Vui lòng nhập khung giờ.' }
         }
 
-        // Lookup parent class
-        const parentClass = db.select().from(classes).where(eq(classes.id, payload.classId)).get()
-        if (!parentClass) {
-          return { success: false, error: 'Lớp học không tồn tại.' }
-        }
+        const isNonClass = payload.type && payload.type !== 'teaching'
 
-        const semesterId = payload.semesterId || parentClass.semesterId
-        const subjectId = payload.subjectId || parentClass.subjectId
-        const curriculumId = payload.curriculumId || parentClass.curriculumId || null
-        const sessionIndex = Math.max(1, Number(payload.sessionIndex) || 1)
-
+        // Determine Teacher
         let teacherId = payload.teacherId || null
         let teacherName = payload.teacherName || null
 
@@ -431,31 +459,131 @@ export function registerClassesAndSessionsIpcHandlers(): void {
           }
         }
 
-        const now = new Date().toISOString()
-        const newSchedule = {
-          id: crypto.randomUUID(),
-          classId: payload.classId,
-          lessonId: payload.lessonId,
-          sessionIndex,
-          semesterId,
-          subjectId,
-          curriculumId,
-          date: payload.date,
-          startTime: payload.startTime,
-          endTime: payload.endTime,
-          room: payload.room?.trim() || parentClass.room || null,
-          notes: payload.notes?.trim() || null,
-          status: payload.status || 'scheduled',
-          teacherId,
-          teacherName,
-          createdAt: now,
-          updatedAt: now
-        }
+        const [sh, sm] = payload.startTime.split(':').map((v) => parseInt(v, 10) || 0)
+        const [eh, em] = payload.endTime.split(':').map((v) => parseInt(v, 10) || 0)
+        const durationMinutes = Math.max(0, eh * 60 + em - (sh * 60 + sm))
 
-        db.insert(sessionSchedules).values(newSchedule).run()
-        return { success: true, schedule: newSchedule }
+        const now = new Date().toISOString()
+        const scheduleId = crypto.randomUUID()
+
+        if (isNonClass) {
+          // --- Non-class Event (Thi kết thúc học phần, Thi tốt nghiệp, Nhiệm vụ chuyên môn khác) ---
+          if (!payload.activityType) {
+            return { success: false, error: 'Vui lòng chọn nội dung hoạt động/nhiệm vụ.' }
+          }
+
+          const activity = getActivityById(payload.activityType)
+          if (!activity) {
+            return { success: false, error: 'Nội dung hoạt động không hợp lệ.' }
+          }
+
+          let quantity = Number(payload.quantity) || 1
+          let rawHours = quantity
+          const coeff = activity.coefficient
+
+          if (activity.unit === 'tiết') {
+            if (!payload.quantity || Number(payload.quantity) <= 0) {
+              quantity = Math.max(1, Math.round(durationMinutes / PERIOD_MINUTES))
+            }
+            rawHours = quantity
+          }
+
+          const standardHours =
+            payload.standardHours !== undefined
+              ? Number(payload.standardHours)
+              : Math.round(rawHours * coeff * 100) / 100
+
+          const title = payload.title?.trim() || activity.label
+          const locationType = payload.locationType || activity.locationType || 'hall'
+
+          const newSchedule = {
+            id: scheduleId,
+            type: payload.type!,
+            title,
+            activityType: payload.activityType,
+            locationType,
+            quantity,
+            rawHours,
+            standardHours,
+            classId: null,
+            lessonId: null,
+            sessionIndex: 1,
+            semesterId: payload.semesterId || null,
+            subjectId: payload.subjectId || null,
+            curriculumId: payload.curriculumId || null,
+            date: payload.date,
+            startTime: payload.startTime,
+            endTime: payload.endTime,
+            room: payload.room?.trim() || null,
+            notes: payload.notes?.trim() || null,
+            status: payload.status || 'scheduled',
+            teacherId,
+            teacherName,
+            createdAt: now,
+            updatedAt: now
+          }
+
+          db.insert(sessionSchedules).values(newSchedule).run()
+          return { success: true, schedule: newSchedule }
+        } else {
+          // --- Class-based Teaching Session ---
+          if (!payload.classId) return { success: false, error: 'Vui lòng chọn lớp học.' }
+          if (!payload.lessonId) return { success: false, error: 'Vui lòng chọn bài học trong giáo trình.' }
+
+          const parentClass = db.select().from(classes).where(eq(classes.id, payload.classId)).get()
+          if (!parentClass) {
+            return { success: false, error: 'Lớp học không tồn tại.' }
+          }
+
+          const semesterId = payload.semesterId || parentClass.semesterId
+          const subjectId = payload.subjectId || parentClass.subjectId
+          const curriculumId = payload.curriculumId || parentClass.curriculumId || null
+          const sessionIndex = Math.max(1, Number(payload.sessionIndex) || 1)
+
+          const isNight = payload.startTime >= NIGHT_START_TIME
+          const locType: LocationType =
+            payload.locationType ||
+            (parentClass.room?.toLowerCase().includes('thao trường') ||
+            parentClass.room?.toLowerCase().includes('bãi tập')
+              ? 'field'
+              : 'hall')
+
+          const mult = getTeachingMultiplier(locType, isNight)
+          const rawHours = Math.round((durationMinutes / PERIOD_MINUTES) * 10) / 10
+          const standardHours = Math.round(rawHours * mult * 10) / 10
+
+          const newSchedule = {
+            id: scheduleId,
+            type: 'teaching' as const,
+            title: null,
+            activityType: null,
+            locationType: locType,
+            quantity: rawHours,
+            rawHours,
+            standardHours,
+            classId: payload.classId,
+            lessonId: payload.lessonId,
+            sessionIndex,
+            semesterId,
+            subjectId,
+            curriculumId,
+            date: payload.date,
+            startTime: payload.startTime,
+            endTime: payload.endTime,
+            room: payload.room?.trim() || parentClass.room || null,
+            notes: payload.notes?.trim() || null,
+            status: payload.status || 'scheduled',
+            teacherId,
+            teacherName,
+            createdAt: now,
+            updatedAt: now
+          }
+
+          db.insert(sessionSchedules).values(newSchedule).run()
+          return { success: true, schedule: newSchedule }
+        }
       } catch (error) {
-        console.error('Lỗi khi xếp lịch bài học:', error)
+        console.error('Lỗi khi xếp lịch:', error)
         return { success: false, error: (error as Error).message }
       }
     }
@@ -467,6 +595,13 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       _event,
       payload: {
         id: string
+        type?: ScheduleCategoryType
+        title?: string
+        activityType?: string
+        locationType?: LocationType
+        quantity?: number
+        standardHours?: number
+        rawHours?: number
         date?: string
         startTime?: string
         endTime?: string
@@ -488,6 +623,13 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         const updates: any = {
           updatedAt: new Date().toISOString()
         }
+        if (payload.type !== undefined) updates.type = payload.type
+        if (payload.title !== undefined) updates.title = payload.title?.trim() || null
+        if (payload.activityType !== undefined) updates.activityType = payload.activityType
+        if (payload.locationType !== undefined) updates.locationType = payload.locationType
+        if (payload.quantity !== undefined) updates.quantity = payload.quantity
+        if (payload.rawHours !== undefined) updates.rawHours = payload.rawHours
+        if (payload.standardHours !== undefined) updates.standardHours = payload.standardHours
         if (payload.date !== undefined) updates.date = payload.date
         if (payload.startTime !== undefined) updates.startTime = payload.startTime
         if (payload.endTime !== undefined) updates.endTime = payload.endTime

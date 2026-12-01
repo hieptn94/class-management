@@ -671,12 +671,12 @@ export const AppLayout: React.FC = () => {
               <>
                 <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-default-100 text-default-700">
                   {selectedSemester.status === 'active'
-                    ? '🟢 Đang mở'
+                    ? 'Đang mở'
                     : selectedSemester.status === 'upcoming'
-                      ? '🟡 Sắp diễn ra'
+                      ? 'Sắp diễn ra'
                       : selectedSemester.status === 'continuous'
-                        ? '🔵 Tuyển sinh liên tục'
-                        : '⚪ Đã đóng'}
+                        ? 'Tuyển sinh liên tục'
+                        : 'Đã đóng'}
                 </span>
 
                 {selectedSemester.status !== 'completed' ? (
@@ -962,12 +962,12 @@ export const AppLayout: React.FC = () => {
                             }`}
                           >
                             {sem.status === 'active'
-                              ? '🟢 Đang mở'
+                              ? 'Đang mở'
                               : sem.status === 'upcoming'
-                                ? '🟡 Sắp mở'
+                                ? 'Sắp mở'
                                 : sem.status === 'continuous'
-                                  ? '🔵 Liên tục'
-                                  : '⚪ Đã đóng'}
+                                  ? 'Liên tục'
+                                  : 'Đã đóng'}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">

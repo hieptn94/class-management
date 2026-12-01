@@ -160,19 +160,19 @@ export const SubjectDetailPage: React.FC = () => {
       case 'theory':
         return (
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-            📘 Lý thuyết
+            Lý thuyết
           </span>
         )
       case 'practice':
         return (
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-            💻 Thực hành
+            Thực hành
           </span>
         )
       case 'exam':
         return (
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-            📝 Kiểm tra
+            Kiểm tra
           </span>
         )
       default:
@@ -278,11 +278,11 @@ export const SubjectDetailPage: React.FC = () => {
         {/* Quick Stat Badges */}
         <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-default-100 text-xs">
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50/80 text-blue-700 font-medium">
-            <span>📘 Lý thuyết:</span>
+            <span>Lý thuyết:</span>
             <strong className="font-bold">{theoryCount} bài</strong>
           </div>
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50/80 text-emerald-700 font-medium">
-            <span>💻 Thực hành:</span>
+            <span>Thực hành:</span>
             <strong className="font-bold">{practiceCount} bài</strong>
           </div>
         </div>
@@ -325,9 +325,9 @@ export const SubjectDetailPage: React.FC = () => {
                   setLessonType(e.target.value as 'theory' | 'practice' | 'exam')
                 }
               >
-                <option value="theory">📘 Lý thuyết</option>
-                <option value="practice">💻 Thực hành</option>
-                <option value="exam">📝 Kiểm tra</option>
+                <option value="theory">Lý thuyết</option>
+                <option value="practice">Thực hành</option>
+                <option value="exam">Kiểm tra</option>
               </select>
             </div>
           </div>
@@ -369,7 +369,19 @@ export const SubjectDetailPage: React.FC = () => {
         {lessons.length === 0 ? (
           <Card className="p-12 text-center rounded-3xl border border-dashed border-default-200 bg-white flex flex-col items-center justify-center gap-2">
             <div className="size-12 rounded-full bg-default-100 flex items-center justify-center text-default-400 text-lg">
-              📖
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-6 h-6"
+              >
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
             </div>
             <h4 className="font-bold text-sm text-foreground">Chưa có bài học nào</h4>
             <p className="text-xs text-default-500 max-w-sm">

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, uniqueIndex, real } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 
 // 1. Tài khoản đăng nhập
@@ -140,22 +140,23 @@ export const lessons = sqliteTable('lessons', {
   updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
 })
 
-// 11. Xếp lịch buổi học thực tế trên Calendar (Session Schedules)
+// 11. Xếp lịch buổi học thực tế & nhiệm vụ chuyên môn trên Calendar (Session Schedules)
 export const sessionSchedules = sqliteTable('session_schedules', {
   id: text('id').primaryKey(),
-  classId: text('class_id')
+  type: text('type', { enum: ['teaching', 'exam_module', 'exam_graduation', 'other_duty'] })
     .notNull()
-    .references(() => classes.id, { onDelete: 'cascade' }),
-  lessonId: text('lesson_id')
-    .notNull()
-    .references(() => lessons.id, { onDelete: 'cascade' }),
-  sessionIndex: integer('session_index').notNull().default(1),
-  semesterId: text('semester_id')
-    .notNull()
-    .references(() => semesters.id, { onDelete: 'cascade' }),
-  subjectId: text('subject_id')
-    .notNull()
-    .references(() => subjects.id, { onDelete: 'cascade' }),
+    .default('teaching'),
+  title: text('title'),
+  activityType: text('activity_type'),
+  locationType: text('location_type', { enum: ['hall', 'field'] }).default('hall'),
+  quantity: real('quantity').default(1),
+  standardHours: real('standard_hours'),
+  rawHours: real('raw_hours'),
+  classId: text('class_id').references(() => classes.id, { onDelete: 'cascade' }),
+  lessonId: text('lesson_id').references(() => lessons.id, { onDelete: 'cascade' }),
+  sessionIndex: integer('session_index').default(1),
+  semesterId: text('semester_id').references(() => semesters.id, { onDelete: 'cascade' }),
+  subjectId: text('subject_id').references(() => subjects.id, { onDelete: 'cascade' }),
   curriculumId: text('curriculum_id').references(() => curricula.id, { onDelete: 'set null' }),
   teacherId: text('teacher_id').references(() => profiles.id, { onDelete: 'set null' }),
   teacherName: text('teacher_name'),
