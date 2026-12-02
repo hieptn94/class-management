@@ -13,6 +13,19 @@ import {
   classes,
   lessons
 } from '../db/schema'
+import { getCurrentActor } from './auth'
+import {
+  authorizeAcademicMutation,
+  authorizeCurriculumRead,
+  authorizeScopedStudentRead
+} from '../domain/policies'
+import { canActorViewSubject } from '../domain/visibility'
+import {
+  getTeacherAssignments,
+  listScopedEnrollments,
+  listScopedSemesters,
+  listScopedSubjects
+} from '../repositories/scopedQueries'
 
 export function registerEducationIpcHandlers(): void {
   const db = getDb()
@@ -22,7 +35,8 @@ export function registerEducationIpcHandlers(): void {
   // ==========================================
   ipcMain.handle('semesters:list', async () => {
     try {
-      const allSemesters = db.select().from(semesters).orderBy(desc(semesters.createdAt)).all()
+      const actor = getCurrentActor()
+      const allSemesters = listScopedSemesters(db, actor)
       return { success: true, semesters: allSemesters }
     } catch (error) {
       console.error('Error fetching semesters:', error)
@@ -44,6 +58,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'semester')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const name = payload.name?.trim()
         if (!name) {
           return { success: false, error: 'Tên khóa học không được để trống.' }
@@ -87,6 +104,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'semester')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const { id, cascadeCompleteClasses, ...data } = payload
         const now = new Date().toISOString()
         const updateData: Record<string, any> = { updatedAt: now }
@@ -118,6 +138,9 @@ export function registerEducationIpcHandlers(): void {
 
   ipcMain.handle('semesters:delete', async (_event, payload: { id: string }) => {
     try {
+      const auth = authorizeAcademicMutation(getCurrentActor(), 'semester')
+      if (!auth.allowed) return { success: false, error: auth.reason }
+
       db.delete(semesters).where(eq(semesters.id, payload.id)).run()
       return { success: true }
     } catch (error) {
@@ -129,10 +152,11 @@ export function registerEducationIpcHandlers(): void {
   // ==========================================
   // 2. SUBJECTS (MÔN HỌC)
   // ==========================================
-  ipcMain.handle('subjects:list', async () => {
+  ipcMain.handle('subjects:list', async (_event, payload?: { semesterId?: string }) => {
     try {
-      const allSubjects = db.select().from(subjects).orderBy(subjects.name).all()
-      return { success: true, subjects: allSubjects }
+      const actor = getCurrentActor()
+      const scopedSubjects = listScopedSubjects(db, actor, payload?.semesterId)
+      return { success: true, subjects: scopedSubjects }
     } catch (error) {
       console.error('Error fetching subjects:', error)
       return { success: false, subjects: [], error: (error as Error).message }
@@ -143,6 +167,16 @@ export function registerEducationIpcHandlers(): void {
     try {
       if (!payload?.id) {
         return { success: false, error: 'Thiếu ID học phần.' }
+      }
+      const actor = getCurrentActor()
+      if (!actor) {
+        return { success: false, error: 'Chưa đăng nhập.' }
+      }
+      if (actor.kind === 'teacher') {
+        const assignments = getTeacherAssignments(db, actor.profileId)
+        if (!canActorViewSubject(actor, payload.id, assignments)) {
+          return { success: false, error: 'Bạn không có quyền truy cập học phần này.' }
+        }
       }
       const subject = db.select().from(subjects).where(eq(subjects.id, payload.id)).get()
       if (!subject) {
@@ -168,6 +202,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'subject')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const code = payload.code?.trim().toUpperCase()
         const name = payload.name?.trim()
 
@@ -215,6 +252,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'subject')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const { id, ...data } = payload
         const updateData: Record<string, any> = { updatedAt: new Date().toISOString() }
 
@@ -235,6 +275,9 @@ export function registerEducationIpcHandlers(): void {
 
   ipcMain.handle('subjects:delete', async (_event, payload: { id: string }) => {
     try {
+      const auth = authorizeAcademicMutation(getCurrentActor(), 'subject')
+      if (!auth.allowed) return { success: false, error: auth.reason }
+
       db.delete(subjects).where(eq(subjects.id, payload.id)).run()
       return { success: true }
     } catch (error) {
@@ -287,6 +330,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'subject')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = await dialog.showOpenDialog(focusedWindow || undefined, {
           title: 'Chọn file danh sách học phần (CSV hoặc Excel)',
@@ -601,6 +647,9 @@ export function registerEducationIpcHandlers(): void {
   // ==========================================
   ipcMain.handle('curricula:list', async () => {
     try {
+      const auth = authorizeCurriculumRead(getCurrentActor())
+      if (!auth.allowed) return { success: false, curricula: [], error: auth.reason }
+
       const allCurricula = db.select().from(curricula).orderBy(desc(curricula.createdAt)).all()
       return { success: true, curricula: allCurricula }
     } catch (error) {
@@ -611,6 +660,9 @@ export function registerEducationIpcHandlers(): void {
 
   ipcMain.handle('curricula:get-with-subjects', async (_event, payload: { id: string }) => {
     try {
+      const auth = authorizeCurriculumRead(getCurrentActor())
+      if (!auth.allowed) return { success: false, error: auth.reason }
+
       const curriculum = db.select().from(curricula).where(eq(curricula.id, payload.id)).get()
       if (!curriculum) {
         return { success: false, error: 'Không tìm thấy khung chương trình.' }
@@ -656,6 +708,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'subject')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const code = payload.code?.trim().toUpperCase()
         const name = payload.name?.trim()
 
@@ -700,6 +755,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'curriculum')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const { curriculumId, subjectId, stageOrder, isRequired = true } = payload
         const newItem = {
           id: crypto.randomUUID(),
@@ -721,6 +779,9 @@ export function registerEducationIpcHandlers(): void {
 
   ipcMain.handle('curricula:remove-subject', async (_event, payload: { id: string }) => {
     try {
+      const auth = authorizeAcademicMutation(getCurrentActor(), 'curriculum')
+      if (!auth.allowed) return { success: false, error: auth.reason }
+
       db.delete(curriculumSubjects).where(eq(curriculumSubjects.id, payload.id)).run()
       return { success: true }
     } catch (error) {
@@ -731,6 +792,9 @@ export function registerEducationIpcHandlers(): void {
 
   ipcMain.handle('curricula:delete', async (_event, payload: { id: string }) => {
     try {
+      const auth = authorizeAcademicMutation(getCurrentActor(), 'curriculum')
+      if (!auth.allowed) return { success: false, error: auth.reason }
+
       db.delete(curricula).where(eq(curricula.id, payload.id)).run()
       return { success: true }
     } catch (error) {
@@ -744,51 +808,13 @@ export function registerEducationIpcHandlers(): void {
   // ==========================================
   ipcMain.handle(
     'enrollments:list-by-semester',
-    async (_event, payload?: { semesterId?: string }) => {
+    async (_event, payload?: { semesterId?: string; classId?: string; search?: string }) => {
       try {
-        if (!payload?.semesterId) {
-          // List all enrollments
-          const results = db
-            .select({
-              id: semesterEnrollments.id,
-              studentId: students.id,
-              studentName: students.name,
-              semesterId: semesters.id,
-              semesterName: semesters.name,
-              curriculumId: curricula.id,
-              curriculumName: curricula.name,
-              status: semesterEnrollments.status,
-              enrolledAt: semesterEnrollments.enrolledAt
-            })
-            .from(semesterEnrollments)
-            .innerJoin(students, eq(semesterEnrollments.studentId, students.id))
-            .innerJoin(semesters, eq(semesterEnrollments.semesterId, semesters.id))
-            .leftJoin(curricula, eq(semesterEnrollments.curriculumId, curricula.id))
-            .orderBy(desc(semesterEnrollments.enrolledAt))
-            .all()
-          return { success: true, enrollments: results }
-        }
+        const actor = getCurrentActor()
+        const auth = authorizeScopedStudentRead(actor)
+        if (!auth.allowed) return { success: false, enrollments: [], error: auth.reason }
 
-        const results = db
-          .select({
-            id: semesterEnrollments.id,
-            studentId: students.id,
-            studentName: students.name,
-            semesterId: semesters.id,
-            semesterName: semesters.name,
-            curriculumId: curricula.id,
-            curriculumName: curricula.name,
-            status: semesterEnrollments.status,
-            enrolledAt: semesterEnrollments.enrolledAt
-          })
-          .from(semesterEnrollments)
-          .innerJoin(students, eq(semesterEnrollments.studentId, students.id))
-          .innerJoin(semesters, eq(semesterEnrollments.semesterId, semesters.id))
-          .leftJoin(curricula, eq(semesterEnrollments.curriculumId, curricula.id))
-          .where(eq(semesterEnrollments.semesterId, payload.semesterId))
-          .orderBy(desc(semesterEnrollments.enrolledAt))
-          .all()
-
+        const results = listScopedEnrollments(db, actor, payload)
         return { success: true, enrollments: results }
       } catch (error) {
         console.error('Error fetching semester enrollments:', error)
@@ -808,6 +834,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'enrollment')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const { studentId, semesterId, curriculumId } = payload
 
         // Check if student already enrolled in this semester
@@ -854,6 +883,9 @@ export function registerEducationIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'enrollment')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         db.update(semesterEnrollments)
           .set({ status: payload.status })
           .where(eq(semesterEnrollments.id, payload.id))

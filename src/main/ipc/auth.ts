@@ -4,14 +4,36 @@ import { eq } from 'drizzle-orm'
 import { getDb } from '../db'
 import { accounts, profiles } from '../db/schema'
 import { hashSecret, verifySecret, generateRecoveryCode } from '../utils/crypto'
+import type { Actor, Role } from '../domain/types'
 
 export interface AuthenticatedUser {
   id: string
+  profileId?: string
   phone: string
   fullName: string
+  role: Role
 }
 
 let currentUser: AuthenticatedUser | null = null
+
+export function getCurrentActor(): Actor | null {
+  if (!currentUser) return null
+  const profileId = currentUser.profileId || currentUser.id
+  if (currentUser.role === 'admin') {
+    return {
+      kind: 'admin',
+      accountId: currentUser.id,
+      profileId,
+      fullName: currentUser.fullName
+    }
+  }
+  return {
+    kind: 'teacher',
+    accountId: currentUser.id,
+    profileId,
+    fullName: currentUser.fullName
+  }
+}
 
 export function registerAuthIpcHandlers(): void {
   // Check if a root account already exists
@@ -60,6 +82,7 @@ export function registerAuthIpcHandlers(): void {
               username: normalizedPhone,
               passwordHash,
               recoveryCodeHash,
+              role: 'admin',
               isRoot: true
             })
             .run()
@@ -78,7 +101,8 @@ export function registerAuthIpcHandlers(): void {
           id: accountId,
           profileId,
           phone: normalizedPhone,
-          fullName: fullName.trim()
+          fullName: fullName.trim(),
+          role: 'admin'
         }
 
         return {
@@ -117,12 +141,14 @@ export function registerAuthIpcHandlers(): void {
         }
 
         const profile = db.select().from(profiles).where(eq(profiles.accountId, account.id)).get()
+        const resolvedRole: Role = account.role || (account.isRoot ? 'admin' : 'teacher')
 
         currentUser = {
           id: account.id,
           profileId: profile?.id,
           phone: account.username,
-          fullName: profile?.fullName || ''
+          fullName: profile?.fullName || '',
+          role: resolvedRole
         }
 
         return {

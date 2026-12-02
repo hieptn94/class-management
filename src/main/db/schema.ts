@@ -7,6 +7,9 @@ export const accounts = sqliteTable('accounts', {
   username: text('username').notNull().unique(), // Phone number
   passwordHash: text('password_hash').notNull(),
   recoveryCodeHash: text('recovery_code_hash').notNull(),
+  role: text('role', { enum: ['admin', 'teacher'] })
+    .notNull()
+    .default('teacher'),
   isRoot: integer('is_root', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull().default(sql`(CURRENT_TIMESTAMP)`),
   updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
@@ -143,7 +146,9 @@ export const lessons = sqliteTable('lessons', {
 // 11. Xếp lịch buổi học thực tế & nhiệm vụ chuyên môn trên Calendar (Session Schedules)
 export const sessionSchedules = sqliteTable('session_schedules', {
   id: text('id').primaryKey(),
-  type: text('type', { enum: ['teaching', 'exam_module', 'exam_graduation', 'other_duty'] })
+  type: text('type', {
+    enum: ['teaching', 'custom_activity', 'exam_module', 'exam_graduation', 'other_duty']
+  })
     .notNull()
     .default('teaching'),
   title: text('title'),
@@ -197,6 +202,31 @@ export const attendances = sqliteTable(
   ]
 )
 
+// 13. Phân công giảng viên theo (Giảng viên, Lớp học, Khóa học)
+export const teacherClassAssignments = sqliteTable(
+  'teacher_class_assignments',
+  {
+    id: text('id').primaryKey(),
+    teacherId: text('teacher_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    classId: text('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    semesterId: text('semester_id')
+      .notNull()
+      .references(() => semesters.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull().default(sql`(CURRENT_TIMESTAMP)`)
+  },
+  (table) => [
+    uniqueIndex('teacher_class_semester_unique_idx').on(
+      table.teacherId,
+      table.classId,
+      table.semesterId
+    )
+  ]
+)
+
 // TypeScript types
 export type Account = typeof accounts.$inferSelect
 export type NewAccount = typeof accounts.$inferInsert
@@ -222,3 +252,5 @@ export type SessionSchedule = typeof sessionSchedules.$inferSelect
 export type NewSessionSchedule = typeof sessionSchedules.$inferInsert
 export type Attendance = typeof attendances.$inferSelect
 export type NewAttendance = typeof attendances.$inferInsert
+export type TeacherClassAssignmentRow = typeof teacherClassAssignments.$inferSelect
+export type NewTeacherClassAssignmentRow = typeof teacherClassAssignments.$inferInsert

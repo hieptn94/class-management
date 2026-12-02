@@ -1,16 +1,19 @@
 import React, { useState, useEffect } from 'react'
 import { Card, Button, Input, TextField, Label, ComboBox, ListBox } from '@heroui/react'
 import { useNavigate } from '@tanstack/react-router'
-import { ClassItem, Subject, Curriculum } from '../../../../preload'
+import { ClassItem, Subject, Curriculum, TeacherProfile } from '../../../../preload'
 import { useSemester } from '../context/SemesterContext'
+import { useAuth } from '../context/AuthContext'
 
 export const ClassesPage: React.FC = () => {
+  const { capabilities } = useAuth()
   const { selectedSemesterId, selectedSemester, semesters } = useSemester()
   const navigate = useNavigate()
 
   const [classesList, setClassesList] = useState<ClassItem[]>([])
   const [subjectsList, setSubjectsList] = useState<Subject[]>([])
   const [curriculaList, setCurriculaList] = useState<Curriculum[]>([])
+  const [teachersList, setTeachersList] = useState<TeacherProfile[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
@@ -22,6 +25,7 @@ export const ClassesPage: React.FC = () => {
   const [newClassSemesterId, setNewClassSemesterId] = useState('')
   const [newClassCurriculumId, setNewClassCurriculumId] = useState('')
   const [newClassSubjectId, setNewClassSubjectId] = useState('')
+  const [newClassTeacherId, setNewClassTeacherId] = useState('')
   const [newClassRoom, setNewClassRoom] = useState('')
   const [newClassColor, setNewClassColor] = useState('blue')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -32,10 +36,15 @@ export const ClassesPage: React.FC = () => {
     try {
       setIsLoading(true)
       const semesterFilter = selectedSemesterId !== 'all' ? selectedSemesterId : undefined
-      const [classRes, subRes, currRes] = await Promise.all([
+      const [classRes, subRes, currRes, teacherRes] = await Promise.all([
         window.api.classes.list({ semesterId: semesterFilter }),
         window.api.subjects.list(),
-        window.api.curricula.list()
+        capabilities.canViewCurricula
+          ? window.api.curricula.list()
+          : Promise.resolve({ success: true, curricula: [] as Curriculum[] }),
+        capabilities.canManageAcademicEntities
+          ? window.api.teachers.list()
+          : Promise.resolve({ success: true, teachers: [] as TeacherProfile[] })
       ])
 
       if (classRes.success) {
@@ -53,6 +62,9 @@ export const ClassesPage: React.FC = () => {
           setNewClassCurriculumId(currRes.curricula[0].id)
         }
       }
+      if (teacherRes.success) {
+        setTeachersList(teacherRes.teachers)
+      }
     } catch (err) {
       console.error('Lỗi khi tải dữ liệu lớp học:', err)
     } finally {
@@ -69,6 +81,7 @@ export const ClassesPage: React.FC = () => {
   }
 
   const openAddModal = (): void => {
+    if (!capabilities.canManageAcademicEntities) return
     setNewClassCode(generateRandomClassCode())
     setNewClassName('')
     setNewClassRoom('')
@@ -81,6 +94,7 @@ export const ClassesPage: React.FC = () => {
     if (curriculaList.length > 0 && !newClassCurriculumId) {
       setNewClassCurriculumId(curriculaList[0].id)
     }
+    setNewClassTeacherId('')
     setFormError(null)
     setShowAddClassModal(true)
   }
@@ -114,6 +128,7 @@ export const ClassesPage: React.FC = () => {
         semesterId: newClassSemesterId,
         subjectId: newClassSubjectId,
         curriculumId: newClassCurriculumId || undefined,
+        teacherId: newClassTeacherId || undefined,
         room: newClassRoom.trim() || undefined,
         color: newClassColor,
         status: 'active'
@@ -134,6 +149,16 @@ export const ClassesPage: React.FC = () => {
       }
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  const handleAssignTeacher = async (classId: string, teacherId: string | null): Promise<void> => {
+    const res = await window.api.classes.assignTeacher({ classId, teacherId })
+    if (res.success) {
+      setStatusMessage({ type: 'success', text: 'Đã cập nhật giáo viên phụ trách lớp học.' })
+      await loadClassesAndMetadata()
+    } else {
+      setStatusMessage({ type: 'error', text: res.error || 'Không thể phân công giáo viên.' })
     }
   }
 
@@ -177,7 +202,9 @@ export const ClassesPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
-              <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Lớp học</h1>
+              <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
+                {capabilities.isAssignmentScoped ? 'Học phần được phân công' : 'Lớp học'}
+              </h1>
               {selectedSemester && (
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-default-100 text-default-800">
                   {selectedSemester.name}
@@ -252,13 +279,15 @@ export const ClassesPage: React.FC = () => {
             </div>
 
             {/* Create Class Action Button */}
-            <Button
-              variant="primary"
-              className="rounded-full px-5 font-semibold text-xs h-9 bg-black text-white hover:bg-neutral-800"
-              onPress={openAddModal}
-            >
-              + Tạo lớp học mới
-            </Button>
+            {capabilities.canManageAcademicEntities && (
+              <Button
+                variant="primary"
+                className="rounded-full px-5 font-semibold text-xs h-9 bg-black text-white hover:bg-neutral-800"
+                onPress={openAddModal}
+              >
+                + Tạo lớp học mới
+              </Button>
+            )}
           </div>
         </div>
 
@@ -306,18 +335,26 @@ export const ClassesPage: React.FC = () => {
               />
             </svg>
           </div>
-          <h3 className="font-bold text-base text-foreground">Chưa có lớp học nào</h3>
+          <h3 className="font-bold text-base text-foreground">
+            {capabilities.isAssignmentScoped
+              ? 'Chưa có học phần nào được phân công'
+              : 'Chưa có lớp học nào'}
+          </h3>
           <p className="text-xs text-default-500 max-w-sm">
-            Tạo lớp học mới gắn với khóa học và chương trình đào tạo để bắt đầu xếp lịch giảng dạy trên Calendar.
+            {capabilities.isAssignmentScoped
+              ? 'Bạn chưa được phân công giảng dạy lớp học nào trong khóa học này.'
+              : 'Tạo lớp học mới gắn với khóa học và chương trình đào tạo để bắt đầu xếp lịch giảng dạy trên Calendar.'}
           </p>
-          <Button
-            size="sm"
-            variant="outline"
-            className="rounded-full mt-2"
-            onPress={openAddModal}
-          >
-            + Tạo lớp học đầu tiên
-          </Button>
+          {capabilities.canManageAcademicEntities && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full mt-2"
+              onPress={openAddModal}
+            >
+              + Tạo lớp học đầu tiên
+            </Button>
+          )}
         </Card>
       ) : viewMode === 'grid' ? (
         /* GRID VIEW */
@@ -404,41 +441,81 @@ export const ClassesPage: React.FC = () => {
                       </svg>
                       <span>Khóa học: <strong className="text-foreground">{item.semesterName || 'Mặc định'}</strong></span>
                     </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-default-500">
+                        Giáo viên:{' '}
+                        <strong className="text-foreground">
+                          {item.teacherName || 'Chưa phân công'}
+                        </strong>
+                      </span>
+                      {capabilities.canManageAcademicEntities && (
+                        <select
+                          aria-label="Phân công giáo viên"
+                          className="h-7 max-w-[140px] rounded-lg border border-default-200 bg-default-50 px-2 text-[11px] font-medium text-foreground"
+                          value={item.teacherId || ''}
+                          onChange={(e) =>
+                            handleAssignTeacher(item.id, e.target.value ? e.target.value : null)
+                          }
+                        >
+                          <option value="">-- Chưa gán --</option>
+                          {teachersList.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 {/* Footer Actions */}
                 <div className="flex items-center justify-between pt-3 border-t border-default-100">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="rounded-full text-xs h-7 px-3 font-medium"
-                    onPress={() => navigate({ to: '/calendar' })}
-                  >
-                    Xem trên Lịch
-                  </Button>
-
-                  <button
-                    type="button"
-                    title="Xóa lớp học"
-                    onClick={() => handleDeleteClass(item.id, item.name)}
-                    className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={1.5}
-                      stroke="currentColor"
-                      className="size-4"
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full text-xs h-7 px-3 font-medium"
+                      onPress={() => navigate({ to: '/calendar' })}
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M6 18 18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </button>
+                      Xem trên Lịch
+                    </Button>
+                    {item.subjectId && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="rounded-full text-xs h-7 px-3 font-medium text-primary"
+                        onPress={() => navigate({ to: `/subjects/${item.subjectId}` as any })}
+                      >
+                        Xem bài học
+                      </Button>
+                    )}
+                  </div>
+
+                  {capabilities.canManageAcademicEntities && (
+                    <button
+                      type="button"
+                      title="Xóa lớp học"
+                      onClick={() => handleDeleteClass(item.id, item.name)}
+                      className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.5}
+                        stroke="currentColor"
+                        className="size-4"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M6 18 18 6M6 6l12 12"
+                        />
+                      </svg>
+                    </button>
+                  )}
                 </div>
               </div>
             </Card>
@@ -493,27 +570,39 @@ export const ClassesPage: React.FC = () => {
                         >
                           Lịch học
                         </Button>
-                        <button
-                          type="button"
-                          title="Xóa lớp học"
-                          onClick={() => handleDeleteClass(item.id, item.name)}
-                          className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            strokeWidth={1.5}
-                            stroke="currentColor"
-                            className="size-4"
+                        {item.subjectId && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="rounded-full text-xs h-7 px-3 text-primary"
+                            onPress={() => navigate({ to: `/subjects/${item.subjectId}` as any })}
                           >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M6 18 18 6M6 6l12 12"
-                            />
-                          </svg>
-                        </button>
+                            Xem bài học
+                          </Button>
+                        )}
+                        {capabilities.canManageAcademicEntities && (
+                          <button
+                            type="button"
+                            title="Xóa lớp học"
+                            onClick={() => handleDeleteClass(item.id, item.name)}
+                            className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                          >
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              strokeWidth={1.5}
+                              stroke="currentColor"
+                              className="size-4"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M6 18 18 6M6 6l12 12"
+                              />
+                            </svg>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -524,8 +613,8 @@ export const ClassesPage: React.FC = () => {
         </Card>
       )}
 
-      {/* Modal: Create Class */}
-      {showAddClassModal && (
+      {/* Modal: Create Class (Admin only) */}
+      {capabilities.canManageAcademicEntities && showAddClassModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl border border-default-200">
             <h3 className="text-lg font-bold text-foreground">Tạo Lớp Học Mới</h3>
@@ -658,6 +747,23 @@ export const ClassesPage: React.FC = () => {
                   </ListBox>
                 </ComboBox.Popover>
               </ComboBox>
+
+              {/* Teacher Assignment (Optional) */}
+              <div className="flex flex-col gap-1.5">
+                <Label>Giáo viên phụ trách (Phân công ngay - tuỳ chọn)</Label>
+                <select
+                  className="h-9 w-full rounded-xl border border-default-200 bg-white px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                  value={newClassTeacherId}
+                  onChange={(e) => setNewClassTeacherId(e.target.value)}
+                >
+                  <option value="">-- Chưa phân công giáo viên --</option>
+                  {teachersList.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.fullName} {t.phone ? `(${t.phone})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               {/* Room and Color */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

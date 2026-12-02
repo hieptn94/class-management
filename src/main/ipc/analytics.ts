@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { eq, and, gte, lte, sql, or, inArray } from 'drizzle-orm'
+import { eq, and, gte, lte, sql, or, inArray, ne } from 'drizzle-orm'
 import { getDb } from '../db'
 import {
   sessionSchedules,
@@ -8,6 +8,9 @@ import {
   classes,
   profiles
 } from '../db/schema'
+import { getCurrentActor } from './auth'
+import { getTeacherAssignedFootprint } from '../domain/visibility'
+import { getTeacherAssignments } from '../repositories/scopedQueries'
 import {
   TEACHER_ANNUAL_STANDARD_QUOTA,
   TEACHER_ANNUAL_RESEARCH_QUOTA,
@@ -77,10 +80,73 @@ export function registerAnalyticsIpcHandlers(): void {
           type = 'all'
         } = filters
 
-        // Build query conditions
-        const conditions = []
+        const actor = getCurrentActor()
 
-        if (teacherId) {
+        // Build query conditions
+        const conditions: any[] = []
+
+        if (actor?.kind === 'teacher') {
+          const assignments = getTeacherAssignments(db, actor.profileId)
+          const footprint = getTeacherAssignedFootprint(actor.profileId, assignments)
+          const classIds = [...footprint.classIds]
+          const semesterIds = [...footprint.semesterIds]
+
+          if (semesterIds.length === 0) {
+            return {
+              success: true,
+              summary: {
+                totalSessions: 0,
+                completedSessions: 0,
+                scheduledSessions: 0,
+                totalRawMinutes: 0,
+                totalRawHours: 0,
+                totalPeriods: 0,
+                totalConvertedHours: 0,
+                totalConvertedPeriods: 0,
+                averageMultiplier: 1.0,
+                nonStandardCount: 0,
+                annualQuota: TEACHER_ANNUAL_STANDARD_QUOTA,
+                quotaProgress: 0,
+                remainingQuota: TEACHER_ANNUAL_STANDARD_QUOTA,
+                researchQuota: TEACHER_ANNUAL_RESEARCH_QUOTA
+              },
+              categories: {
+                teaching: { count: 0, rawHours: 0, convertedHours: 0, dayHours: 0, nightHours: 0, hallHours: 0, fieldHours: 0 },
+                exam_module: { count: 0, rawHours: 0, convertedHours: 0, compileHours: 0, proctorHours: 0, gradeHours: 0 },
+                exam_graduation: { count: 0, rawHours: 0, convertedHours: 0, compileHours: 0, proctorHours: 0, gradeHours: 0 },
+                other_duty: { count: 0, rawHours: 0, convertedHours: 0 }
+              },
+              breakdown: {
+                theory: { count: 0, rawMinutes: 0, rawHours: 0, periods: 0, dayMinutes: 0, nightMinutes: 0, dayHours: 0, nightHours: 0, dayPeriods: 0, nightPeriods: 0, convertedHours: 0, convertedPeriods: 0, percentage: 0 },
+                practice: { count: 0, rawMinutes: 0, rawHours: 0, periods: 0, dayMinutes: 0, nightMinutes: 0, dayHours: 0, nightHours: 0, dayPeriods: 0, nightPeriods: 0, convertedHours: 0, convertedPeriods: 0, percentage: 0 },
+                exam: { count: 0, rawMinutes: 0, rawHours: 0, periods: 0, dayMinutes: 0, nightMinutes: 0, dayHours: 0, nightHours: 0, dayPeriods: 0, nightPeriods: 0, convertedHours: 0, convertedPeriods: 0, percentage: 0 }
+              },
+              subjects: [],
+              activities: []
+            }
+          }
+
+          const customOwnCond = and(
+            ne(sessionSchedules.type, 'teaching'),
+            eq(sessionSchedules.teacherId, actor.profileId),
+            inArray(sessionSchedules.semesterId, semesterIds)
+          )
+
+          if (classIds.length > 0) {
+            conditions.push(
+              or(
+                and(
+                  eq(sessionSchedules.type, 'teaching'),
+                  inArray(sessionSchedules.classId, classIds),
+                  inArray(sessionSchedules.semesterId, semesterIds)
+                ),
+                customOwnCond
+              )
+            )
+          } else {
+            conditions.push(customOwnCond)
+          }
+        } else if (teacherId) {
           const matchingProfiles = db
             .select({ id: profiles.id })
             .from(profiles)

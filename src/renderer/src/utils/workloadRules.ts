@@ -6,7 +6,12 @@ export const TEACHER_ANNUAL_RESEARCH_QUOTA = 150 // 150 giờ hành chính (bả
 export const PERIOD_MINUTES = 45 // 45 phút = 01 tiết = 01 giờ giảng chưa quy đổi
 export const NIGHT_START_TIME = '18:00'
 
-export type ScheduleCategoryType = 'teaching' | 'exam_module' | 'exam_graduation' | 'other_duty'
+export type ScheduleCategoryType =
+  | 'teaching'
+  | 'custom_activity'
+  | 'exam_module'
+  | 'exam_graduation'
+  | 'other_duty'
 export type LocationType = 'hall' | 'field'
 
 export interface WorkloadActivityConfig {
@@ -31,6 +36,12 @@ export const WORKLOAD_CATEGORIES: Record<
     color: '#3b82f6',
     badgeClass: 'bg-blue-50 text-blue-700 border-blue-200'
   },
+  custom_activity: {
+    label: 'Hoạt động chuyên môn',
+    subLabel: 'Custom Activity',
+    color: '#6366f1',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+  },
   exam_module: {
     label: 'Thi kết thúc học phần',
     subLabel: 'Module Exam',
@@ -52,6 +63,25 @@ export const WORKLOAD_CATEGORIES: Record<
 }
 
 export const WORKLOAD_ACTIVITIES: WorkloadActivityConfig[] = [
+  // --- 0. Hoạt động chuyên môn tùy chỉnh (Custom Activities) ---
+  {
+    id: 'preparing_test',
+    category: 'custom_activity',
+    group: 'compile',
+    label: 'Soạn đề kiểm tra / đề thi',
+    subLabel: 'preparing_test',
+    coefficient: 1.5,
+    unit: 'đề'
+  },
+  {
+    id: 'supervising_exam',
+    category: 'custom_activity',
+    group: 'proctor',
+    label: 'Coi thi',
+    subLabel: 'supervising_exam',
+    coefficient: 0.3,
+    unit: 'tiết'
+  },
   // --- 1. Thi kết thúc học phần (Module Exam) ---
   // Biên soạn đề thi
   {

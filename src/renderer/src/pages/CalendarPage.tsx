@@ -27,7 +27,7 @@ import {
 type ViewMode = 'day' | 'week' | 'month'
 
 export const CalendarPage: React.FC = () => {
-  const { user } = useAuth()
+  const { user, capabilities } = useAuth()
   const { selectedSemesterId, selectedSemester, semesters } = useSemester()
   const navigate = useNavigate()
 
@@ -44,7 +44,7 @@ export const CalendarPage: React.FC = () => {
   // Filter state for class checkboxes and category filters in sidebar
   const [selectedClassIds, setSelectedClassIds] = useState<Set<string>>(new Set())
   const [visibleCategories, setVisibleCategories] = useState<Set<ScheduleCategoryType>>(
-    new Set(['teaching', 'exam_module', 'exam_graduation', 'other_duty'])
+    new Set(['teaching', 'custom_activity', 'exam_module', 'exam_graduation', 'other_duty'])
   )
 
   // Event detail popover state
@@ -54,8 +54,9 @@ export const CalendarPage: React.FC = () => {
   const [scheduleToDelete, setScheduleToDelete] = useState<{ id: string; title: string } | null>(null)
   const [isDeletingSchedule, setIsDeletingSchedule] = useState(false)
 
-  // Modal State for Adding Schedule to Calendar
+  // Modal State for Adding / Editing Schedule on Calendar
   const [showAddSessionModal, setShowAddSessionModal] = useState(false)
+  const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null)
   const [formType, setFormType] = useState<ScheduleCategoryType>('teaching')
   const [formActivityType, setFormActivityType] = useState<string>('exam_module_compile_mcq')
   const [formTitle, setFormTitle] = useState<string>('')
@@ -63,6 +64,7 @@ export const CalendarPage: React.FC = () => {
   const [formLocationType, setFormLocationType] = useState<LocationType>('hall')
   const [formSemesterId, setFormSemesterId] = useState<string>('')
   const [formClassId, setFormClassId] = useState<string>('')
+  const [formOptionalClassId, setFormOptionalClassId] = useState<string>('')
 
   // Available lessons for selected class
   const [availableLessons, setAvailableLessons] = useState<LessonItem[]>([])
@@ -313,21 +315,29 @@ export const CalendarPage: React.FC = () => {
     defaultType: ScheduleCategoryType = 'teaching'
   ): Promise<void> => {
     const d = dateToUse || activeDate
+    setEditingScheduleId(null)
     setSessionDate(formatDateToIso(d))
     setFormStartPeriod(defaultPeriod)
     setFormPeriodCount(1)
-    setFormType(defaultType)
+    const effectiveType: ScheduleCategoryType =
+      !capabilities.canMutateTeachingSchedule && defaultType === 'teaching'
+        ? 'custom_activity'
+        : defaultType
+    setFormType(effectiveType)
     const initialActivity =
-      defaultType === 'exam_graduation'
-        ? 'exam_graduation_compile_mcq'
-        : defaultType === 'other_duty'
-          ? 'duty_field_guide'
-          : 'exam_module_compile_mcq'
+      effectiveType === 'custom_activity'
+        ? 'preparing_test'
+        : effectiveType === 'exam_graduation'
+          ? 'exam_graduation_compile_mcq'
+          : effectiveType === 'other_duty'
+            ? 'duty_field_guide'
+            : 'exam_module_compile_mcq'
     setFormActivityType(initialActivity)
     const act = getActivityById(initialActivity)
     setFormTitle(act?.label || '')
     setFormQuantity(1)
     setFormLocationType('hall')
+    setFormOptionalClassId('')
 
     const semId = selectedSemesterId !== 'all' ? selectedSemesterId : semesters[0]?.id || ''
     setFormSemesterId(semId)
@@ -353,6 +363,29 @@ export const CalendarPage: React.FC = () => {
     }
 
     setFormError(null)
+    setShowAddSessionModal(true)
+  }
+
+  const openEditCustomModal = (s: SessionScheduleItem): void => {
+    setEditingScheduleId(s.id)
+    setFormType((s.type && s.type !== 'teaching' ? s.type : 'custom_activity') as ScheduleCategoryType)
+    setFormActivityType(s.activityType || 'preparing_test')
+    setFormTitle(s.title || '')
+    setFormQuantity(s.quantity || 1)
+    setFormLocationType((s.locationType as LocationType) || 'hall')
+    setFormSemesterId(s.semesterId || semesters[0]?.id || '')
+    setFormOptionalClassId(s.classId || '')
+    setSessionDate(s.date)
+    setSessionRoom(s.room || '')
+    setSessionNotes(s.notes || '')
+
+    const startP = SCHOOL_PERIODS.find((p) => p.startTime === s.startTime)?.period || 1
+    const endP = SCHOOL_PERIODS.find((p) => p.endTime === s.endTime)?.period || startP
+    setFormStartPeriod(startP)
+    setFormPeriodCount(Math.max(1, endP - startP + 1))
+
+    setFormError(null)
+    setSelectedScheduleDetail(null)
     setShowAddSessionModal(true)
   }
 
@@ -457,34 +490,81 @@ export const CalendarPage: React.FC = () => {
         }
 
         const act = getActivityById(formActivityType)
-        const res = await window.api.schedules.create({
-          type: formType,
-          activityType: formActivityType,
-          title: formTitle.trim() || act?.label,
-          locationType: formLocationType,
-          quantity: formQuantity,
-          date: sessionDate,
-          startTime: timeCalculated.startTime,
-          endTime: timeCalculated.endTime,
-          room: sessionRoom.trim() || undefined,
-          notes: sessionNotes.trim() || undefined,
-          status: 'scheduled',
-          semesterId: formSemesterId || undefined,
-          teacherId: user?.profileId || user?.id,
-          teacherName: user?.fullName
-        })
+        const linkedClass = formOptionalClassId
+          ? classesList.find((c) => c.id === formOptionalClassId)
+          : undefined
 
-        if (res.success) {
-          setStatusMessage({
-            type: 'success',
-            text: `Đã lưu sự kiện "${formTitle || act?.label}" lên lịch thành công!`
+        if (editingScheduleId) {
+          const isPeriodUnit = act?.unit === 'tiết'
+          const coeff = act?.coefficient ?? 1.0
+          const effectiveQty = isPeriodUnit ? formPeriodCount : formQuantity
+          const rawHours = isPeriodUnit ? formPeriodCount : effectiveQty
+          const standardHours = Number((rawHours * coeff).toFixed(2))
+
+          const res = await window.api.schedules.update({
+            id: editingScheduleId,
+            type: formType,
+            activityType: formActivityType,
+            title: formTitle.trim() || act?.label,
+            locationType: formLocationType,
+            quantity: effectiveQty,
+            rawHours,
+            standardHours,
+            date: sessionDate,
+            startTime: timeCalculated.startTime,
+            endTime: timeCalculated.endTime,
+            room: sessionRoom.trim() || undefined,
+            notes: sessionNotes.trim() || undefined,
+            semesterId: formSemesterId || undefined,
+            classId: linkedClass?.id || null,
+            subjectId: linkedClass?.subjectId || null
           })
-          setShowAddSessionModal(false)
-          setSessionNotes('')
-          setFormTitle('')
-          await loadData()
+
+          if (res.success) {
+            setStatusMessage({
+              type: 'success',
+              text: `Đã cập nhật sự kiện "${formTitle || act?.label}" thành công!`
+            })
+            setShowAddSessionModal(false)
+            setEditingScheduleId(null)
+            setSessionNotes('')
+            setFormTitle('')
+            await loadData()
+          } else {
+            setFormError(res.error || 'Có lỗi xảy ra khi cập nhật sự kiện.')
+          }
         } else {
-          setFormError(res.error || 'Có lỗi xảy ra khi lưu sự kiện.')
+          const res = await window.api.schedules.create({
+            type: formType,
+            activityType: formActivityType,
+            title: formTitle.trim() || act?.label,
+            locationType: formLocationType,
+            quantity: formQuantity,
+            date: sessionDate,
+            startTime: timeCalculated.startTime,
+            endTime: timeCalculated.endTime,
+            room: sessionRoom.trim() || undefined,
+            notes: sessionNotes.trim() || undefined,
+            status: 'scheduled',
+            semesterId: formSemesterId || undefined,
+            classId: linkedClass?.id || undefined,
+            subjectId: linkedClass?.subjectId || undefined,
+            teacherId: user?.profileId || user?.id,
+            teacherName: user?.fullName
+          })
+
+          if (res.success) {
+            setStatusMessage({
+              type: 'success',
+              text: `Đã lưu sự kiện "${formTitle || act?.label}" lên lịch thành công!`
+            })
+            setShowAddSessionModal(false)
+            setSessionNotes('')
+            setFormTitle('')
+            await loadData()
+          } else {
+            setFormError(res.error || 'Có lỗi xảy ra khi lưu sự kiện.')
+          }
         }
       }
     } finally {
@@ -1787,24 +1867,30 @@ export const CalendarPage: React.FC = () => {
 
                 {/* Actions Footer */}
                 <div className="flex items-center justify-between pt-3 border-t border-neutral-100 text-xs">
-                  {isScheduleDeletable(selectedScheduleDetail) ? (
+                  {isScheduleDeletable(selectedScheduleDetail) &&
+                  ((!selectedScheduleDetail.type || selectedScheduleDetail.type === 'teaching')
+                    ? capabilities.canMutateTeachingSchedule
+                    : capabilities.canManageCustomActivities) ? (
                     <button
                       type="button"
                       onClick={() =>
                         handleDeleteSchedule(
                           selectedScheduleDetail.id,
-                          selectedScheduleDetail.lessonTitle || 'Buổi học'
+                          selectedScheduleDetail.lessonTitle || selectedScheduleDetail.title || 'Hoạt động'
                         )
                       }
                       className="text-danger-600 hover:underline font-semibold"
                     >
-                      Xóa ca học khỏi lịch
+                      Xóa khỏi lịch
                     </button>
                   ) : (
                     <span className="text-neutral-400 italic text-[11px]">
                       {selectedScheduleDetail.status === 'completed'
-                        ? 'Ca học đã hoàn thành'
-                        : 'Ca học đã diễn ra (quá hạn xóa)'}
+                        ? 'Đã hoàn thành'
+                        : !capabilities.canMutateTeachingSchedule &&
+                            (!selectedScheduleDetail.type || selectedScheduleDetail.type === 'teaching')
+                          ? 'Lịch giảng dạy (chỉ xem)'
+                          : 'Đã diễn ra (quá hạn xóa)'}
                     </span>
                   )}
 
@@ -1817,19 +1903,45 @@ export const CalendarPage: React.FC = () => {
                     >
                       Đóng
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      className="rounded-full px-4 bg-black text-white hover:bg-neutral-800"
-                      onPress={() =>
-                        navigate({
-                          to: '/attendance',
-                          search: { scheduleId: selectedScheduleDetail.id }
-                        })
-                      }
-                    >
-                      Điểm danh
-                    </Button>
+                    {selectedScheduleDetail.type &&
+                      selectedScheduleDetail.type !== 'teaching' &&
+                      capabilities.canManageCustomActivities && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full px-4"
+                          onPress={() => openEditCustomModal(selectedScheduleDetail)}
+                        >
+                          Chỉnh sửa
+                        </Button>
+                      )}
+                    {(!selectedScheduleDetail.type || selectedScheduleDetail.type === 'teaching') &&
+                      selectedScheduleDetail.status === 'scheduled' &&
+                      capabilities.canUpdateAssignedAttendanceAndComplete && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full px-3 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                          onPress={() => handleUpdateStatus(selectedScheduleDetail.id, 'completed')}
+                        >
+                          Đánh dấu hoàn thành
+                        </Button>
+                      )}
+                    {(!selectedScheduleDetail.type || selectedScheduleDetail.type === 'teaching') && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        className="rounded-full px-4 bg-black text-white hover:bg-neutral-800"
+                        onPress={() =>
+                          navigate({
+                            to: '/attendance',
+                            search: { scheduleId: selectedScheduleDetail.id }
+                          })
+                        }
+                      >
+                        Điểm danh
+                      </Button>
+                    )}
                   </div>
                 </div>
               </>
@@ -1846,9 +1958,13 @@ export const CalendarPage: React.FC = () => {
           <div className="w-full max-w-3xl lg:max-w-4xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-neutral-200 my-6 max-h-[92vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 shrink-0">
               <div>
-                <h3 className="text-xl font-bold text-neutral-900">Thêm Sự Kiện / Lịch Hoạt Động</h3>
+                <h3 className="text-xl font-bold text-neutral-900">
+                  {editingScheduleId ? 'Chỉnh Sửa Sự Kiện / Hoạt Động' : 'Thêm Sự Kiện / Lịch Hoạt Động'}
+                </h3>
                 <p className="text-xs text-neutral-500">
-                  Xếp buổi học theo lớp hoặc ghi nhận nhiệm vụ chuyên môn, thi cử.
+                  {editingScheduleId
+                    ? 'Cập nhật thông tin hoạt động chuyên môn của bạn.'
+                    : 'Xếp buổi học theo lớp hoặc ghi nhận nhiệm vụ chuyên môn, thi cử.'}
                 </p>
               </div>
               <button
@@ -1862,34 +1978,40 @@ export const CalendarPage: React.FC = () => {
 
             {/* Category Tabs */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-neutral-100 rounded-2xl mb-4 shrink-0">
-              {(Object.keys(WORKLOAD_CATEGORIES) as ScheduleCategoryType[]).map((cat) => {
-                const info = WORKLOAD_CATEGORIES[cat]
-                const isActive = formType === cat
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setFormType(cat)
-                      setFormError(null)
-                      if (cat !== 'teaching') {
-                        const defaultAct = WORKLOAD_ACTIVITIES.find((a) => a.category === cat)
-                        if (defaultAct) {
-                          setFormActivityType(defaultAct.id)
-                          setFormTitle(defaultAct.label)
-                        }
-                      }
-                    }}
-                    className={`py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-xl transition-all text-center leading-tight flex items-center justify-center ${
-                      isActive
-                        ? 'bg-white text-neutral-900 shadow-xs font-bold'
-                        : 'text-neutral-600 hover:text-neutral-900'
-                    }`}
-                  >
-                    <span>{info.label}</span>
-                  </button>
+              {(Object.keys(WORKLOAD_CATEGORIES) as ScheduleCategoryType[])
+                .filter((cat) =>
+                  capabilities.canMutateTeachingSchedule
+                    ? cat !== 'custom_activity'
+                    : cat !== 'teaching'
                 )
-              })}
+                .map((cat) => {
+                  const info = WORKLOAD_CATEGORIES[cat]
+                  const isActive = formType === cat
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setFormType(cat)
+                        setFormError(null)
+                        if (cat !== 'teaching') {
+                          const defaultAct = WORKLOAD_ACTIVITIES.find((a) => a.category === cat)
+                          if (defaultAct) {
+                            setFormActivityType(defaultAct.id)
+                            setFormTitle(defaultAct.label)
+                          }
+                        }
+                      }}
+                      className={`py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-xl transition-all text-center leading-tight flex items-center justify-center ${
+                        isActive
+                          ? 'bg-white text-neutral-900 shadow-xs font-bold'
+                          : 'text-neutral-600 hover:text-neutral-900'
+                      }`}
+                    >
+                      <span>{info.label}</span>
+                    </button>
+                  )
+                })}
             </div>
 
             <form onSubmit={handleCreateSchedule} className="flex flex-col gap-4 overflow-y-auto pr-1">
@@ -2075,7 +2197,48 @@ export const CalendarPage: React.FC = () => {
                 </>
               ) : (
                 <>
-                  {/* Non-class Events Form (exam_module, exam_graduation, other_duty) */}
+                  {/* Non-class Events Form (custom_activity, exam_module, exam_graduation, other_duty) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <Label className="text-xs font-semibold text-neutral-800">
+                        Khóa học (Học kỳ) áp dụng
+                      </Label>
+                      <select
+                        className="h-10 w-full rounded-xl border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                        value={formSemesterId}
+                        onChange={(e) => {
+                          setFormSemesterId(e.target.value)
+                          setFormOptionalClassId('')
+                        }}
+                      >
+                        {semesters.length === 0 && <option value="">-- Chưa có khóa học được phân công --</option>}
+                        {semesters.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} {s.year ? `(${s.year})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <Label className="text-xs font-semibold text-neutral-800">
+                        Liên kết lớp học được phân công (tuỳ chọn)
+                      </Label>
+                      <select
+                        className="h-10 w-full rounded-xl border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                        value={formOptionalClassId}
+                        onChange={(e) => setFormOptionalClassId(e.target.value)}
+                      >
+                        <option value="">-- Không liên kết lớp cụ thể --</option>
+                        {availableClassesInForm.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            [{c.code}] {c.name} {c.subjectName ? `- ${c.subjectName}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
                   <div className="flex flex-col gap-1.5">
                     <Label className="text-xs font-semibold text-neutral-800">
                       Nội dung hoạt động / Nhiệm vụ

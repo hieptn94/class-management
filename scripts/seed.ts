@@ -63,6 +63,7 @@ async function seedDatabase(targetPath: string): Promise<void> {
       username: '0987654321',
       passwordHash,
       recoveryCodeHash: secretRecoveryHash,
+      role: 'admin',
       isRoot: true,
       createdAt: now,
       updatedAt: now
@@ -91,6 +92,7 @@ async function seedDatabase(targetPath: string): Promise<void> {
       username: '0912345678',
       passwordHash,
       recoveryCodeHash: secretRecoveryHash,
+      role: 'teacher',
       isRoot: false,
       createdAt: now,
       updatedAt: now
@@ -296,6 +298,20 @@ async function seedDatabase(targetPath: string): Promise<void> {
     ])
     .run()
   console.log('✓ Đã tạo 2 lớp học huấn luyện: CLASS-4821 và CLASS-7935.')
+
+  // Phân công giáo viên (Teacher, Class, Semester)
+  db.insert(schema.teacherClassAssignments)
+    .values([
+      {
+        id: crypto.randomUUID(),
+        teacherId: secondProfileId,
+        classId: class2Id,
+        semesterId: semesterMainId,
+        createdAt: now
+      }
+    ])
+    .run()
+  console.log('✓ Đã phân công giáo viên Trần Văn Nam phụ trách lớp CLASS-7935.')
 
   // 7. Học viên & Ghi danh (Trainees & Enrollments)
   console.log('7. Đang tạo danh sách 8 học viên phân đội...')

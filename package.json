@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "test": "tsx --test tests/**/*.test.ts",
     "preview": "electron-vite preview",
     "seed": "tsx scripts/seed.ts",
     "build:win": "electron-vite build && electron-builder --win",

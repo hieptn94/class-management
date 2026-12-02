@@ -1,15 +1,19 @@
 import React, { useState, useEffect } from 'react'
 import { Card, Button, Input, TextField, Label, FieldError, ComboBox, ListBox } from '@heroui/react'
 import { useForm } from '@tanstack/react-form'
-import { Student, EnrolledStudent, Curriculum } from '../../../../preload'
+import { Student, EnrolledStudent, Curriculum, ClassItem } from '../../../../preload'
 import { studentNameSchema } from '../schemas/student'
 import { useSemester } from '../context/SemesterContext'
+import { useAuth } from '../context/AuthContext'
 
 export const StudentsPage: React.FC = () => {
+  const { capabilities } = useAuth()
   const { selectedSemesterId, selectedSemester, semesters } = useSemester()
   const [students, setStudents] = useState<Student[]>([])
   const [enrollments, setEnrollments] = useState<EnrolledStudent[]>([])
   const [curriculaList, setCurriculaList] = useState<Curriculum[]>([])
+  const [assignedClasses, setAssignedClasses] = useState<ClassItem[]>([])
+  const [selectedClassId, setSelectedClassId] = useState<string>('all')
   const [viewMode, setViewMode] = useState<'semester' | 'all'>('semester')
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -27,12 +31,23 @@ export const StudentsPage: React.FC = () => {
   const loadStudents = async (search?: string): Promise<void> => {
     try {
       setIsLoading(true)
-      const [studentsRes, enrollRes, currRes] = await Promise.all([
-        window.api.students.list(search ? { search } : undefined),
-        window.api.enrollments.listBySemester(
-          selectedSemesterId !== 'all' ? { semesterId: selectedSemesterId } : undefined
-        ),
-        window.api.curricula.list()
+      const semesterFilter = selectedSemesterId !== 'all' ? selectedSemesterId : undefined
+
+      const [studentsRes, enrollRes, currRes, classRes] = await Promise.all([
+        capabilities.canViewGlobalStudents
+          ? window.api.students.list(search ? { search } : undefined)
+          : Promise.resolve({ success: true, students: [] as Student[] }),
+        window.api.enrollments.listBySemester({
+          semesterId: semesterFilter,
+          classId: !capabilities.canManageAcademicEntities && selectedClassId !== 'all' ? selectedClassId : undefined,
+          search: search || undefined
+        }),
+        capabilities.canViewCurricula
+          ? window.api.curricula.list()
+          : Promise.resolve({ success: true, curricula: [] as Curriculum[] }),
+        !capabilities.canManageAcademicEntities
+          ? window.api.classes.list({ semesterId: semesterFilter })
+          : Promise.resolve({ success: true, classes: [] as ClassItem[] })
       ])
 
       if (studentsRes.success) {
@@ -44,6 +59,9 @@ export const StudentsPage: React.FC = () => {
       if (currRes.success) {
         setCurriculaList(currRes.curricula)
       }
+      if (classRes.success) {
+        setAssignedClasses(classRes.classes)
+      }
     } catch (err) {
       console.error('Lỗi khi tải dữ liệu học viên:', err)
     } finally {
@@ -53,7 +71,7 @@ export const StudentsPage: React.FC = () => {
 
   useEffect(() => {
     loadStudents(searchQuery)
-  }, [searchQuery, selectedSemesterId])
+  }, [searchQuery, selectedSemesterId, selectedClassId, capabilities.canViewGlobalStudents])
 
   // TanStack Form for adding single student
   const form = useForm({
@@ -216,57 +234,76 @@ export const StudentsPage: React.FC = () => {
               />
             </div>
 
-            {/* Import CSV / Excel Button */}
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-full font-medium text-xs h-9"
-              isPending={isImporting}
-              onPress={handleImportFile}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth={1.5}
-                stroke="currentColor"
-                className="size-4 mr-1 text-default-600"
+            {/* Class Filter for Teacher */}
+            {!capabilities.canManageAcademicEntities && (
+              <select
+                aria-label="Lọc theo lớp giảng dạy"
+                className="h-9 rounded-xl border border-default-200 bg-white px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(e.target.value)}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"
-                />
-              </svg>
-              Nhập từ file
-            </Button>
-
-            {/* Quick Enroll Button */}
-            {semesters.length > 0 && students.length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full font-medium text-xs h-9"
-                onPress={() => {
-                  setEnrollStudentId(students[0]?.id || '')
-                  setEnrollSemesterId(
-                    selectedSemesterId !== 'all' ? selectedSemesterId : semesters[0]?.id || ''
-                  )
-                  setShowEnrollModal(true)
-                }}
-              >
-                + Ghi danh khóa học
-              </Button>
+                <option value="all">Tất cả lớp được phân công</option>
+                {assignedClasses.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    [{cls.code}] {cls.name}
+                  </option>
+                ))}
+              </select>
             )}
 
-            {/* Add Student Toggle Button */}
-            <Button
-              variant="primary"
-              className="rounded-full px-5 font-semibold text-xs h-9 bg-black text-white hover:bg-neutral-800"
-              onPress={() => setShowAddForm(!showAddForm)}
-            >
-              {showAddForm ? 'Đóng form' : '+ Thêm học viên'}
-            </Button>
+            {/* Admin-only Mutation Buttons */}
+            {capabilities.canManageAcademicEntities && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full font-medium text-xs h-9"
+                  isPending={isImporting}
+                  onPress={handleImportFile}
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    strokeWidth={1.5}
+                    stroke="currentColor"
+                    className="size-4 mr-1 text-default-600"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"
+                    />
+                  </svg>
+                  Nhập từ file
+                </Button>
+
+                {semesters.length > 0 && students.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full font-medium text-xs h-9"
+                    onPress={() => {
+                      setEnrollStudentId(students[0]?.id || '')
+                      setEnrollSemesterId(
+                        selectedSemesterId !== 'all' ? selectedSemesterId : semesters[0]?.id || ''
+                      )
+                      setShowEnrollModal(true)
+                    }}
+                  >
+                    + Ghi danh khóa học
+                  </Button>
+                )}
+
+                <Button
+                  variant="primary"
+                  className="rounded-full px-5 font-semibold text-xs h-9 bg-black text-white hover:bg-neutral-800"
+                  onPress={() => setShowAddForm(!showAddForm)}
+                >
+                  {showAddForm ? 'Đóng form' : '+ Thêm học viên'}
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
@@ -281,19 +318,23 @@ export const StudentsPage: React.FC = () => {
                 : 'text-default-600 hover:text-foreground hover:bg-default-100'
             }`}
           >
-            Theo khóa học ({selectedSemester ? selectedSemester.name : 'Tất cả khóa'}) ({enrollments.length})
+            {capabilities.isAssignmentScoped
+              ? `Học viên các lớp giảng dạy (${enrollments.length})`
+              : `Theo khóa học (${selectedSemester ? selectedSemester.name : 'Tất cả khóa'}) (${enrollments.length})`}
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              viewMode === 'all'
-                ? 'bg-neutral-900 text-white shadow-xs'
-                : 'text-default-600 hover:text-foreground hover:bg-default-100'
-            }`}
-          >
-            Tất cả hồ sơ học viên ({students.length})
-          </button>
+          {capabilities.canViewGlobalStudents && (
+            <button
+              type="button"
+              onClick={() => setViewMode('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                viewMode === 'all'
+                  ? 'bg-neutral-900 text-white shadow-xs'
+                  : 'text-default-600 hover:text-foreground hover:bg-default-100'
+              }`}
+            >
+              Tất cả hồ sơ học viên ({students.length})
+            </button>
+          )}
         </div>
 
         {/* Status Notification Message */}
@@ -455,6 +496,9 @@ export const StudentsPage: React.FC = () => {
                     <th className="px-6 py-3.5 w-16">STT</th>
                     <th className="px-6 py-3.5">Họ và tên</th>
                     <th className="px-6 py-3.5">Khóa học</th>
+                    {capabilities.isAssignmentScoped && (
+                      <th className="px-6 py-3.5">Lớp giảng dạy</th>
+                    )}
                     <th className="px-6 py-3.5">Đối tượng đào tạo</th>
                     <th className="px-6 py-3.5">Ngày ghi danh</th>
                     <th className="px-6 py-3.5 w-36 text-right">Trạng thái</th>
@@ -477,6 +521,11 @@ export const StudentsPage: React.FC = () => {
                       <td className="px-6 py-4 text-default-600 font-medium">
                         {enr.semesterName}
                       </td>
+                      {capabilities.isAssignmentScoped && (
+                        <td className="px-6 py-4 text-default-700 font-medium">
+                          {enr.classNames || '-'}
+                        </td>
+                      )}
                       <td className="px-6 py-4">
                         {enr.curriculumName ? (
                           <span className="font-medium text-foreground">
@@ -490,26 +539,44 @@ export const StudentsPage: React.FC = () => {
                         {formatDate(enr.enrolledAt)}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <select
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border-0 cursor-pointer focus:outline-none ${
-                            enr.status === 'active'
-                              ? 'bg-success-50 text-success-700'
+                        {capabilities.canManageAcademicEntities ? (
+                          <select
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border-0 cursor-pointer focus:outline-none ${
+                              enr.status === 'active'
+                                ? 'bg-success-50 text-success-700'
+                                : enr.status === 'paused'
+                                  ? 'bg-warning-50 text-warning-700'
+                                  : 'bg-default-100 text-default-700'
+                            }`}
+                            value={enr.status}
+                            onChange={(e) =>
+                              handleUpdateStatus(
+                                enr.id,
+                                e.target.value as 'active' | 'paused' | 'completed'
+                              )
+                            }
+                          >
+                            <option value="active">Đang học</option>
+                            <option value="paused">Bảo lưu</option>
+                            <option value="completed">Hoàn thành</option>
+                          </select>
+                        ) : (
+                          <span
+                            className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              enr.status === 'active'
+                                ? 'bg-success-50 text-success-700'
+                                : enr.status === 'paused'
+                                  ? 'bg-warning-50 text-warning-700'
+                                  : 'bg-default-100 text-default-700'
+                            }`}
+                          >
+                            {enr.status === 'active'
+                              ? 'Đang học'
                               : enr.status === 'paused'
-                                ? 'bg-warning-50 text-warning-700'
-                                : 'bg-default-100 text-default-700'
-                          }`}
-                          value={enr.status}
-                          onChange={(e) =>
-                            handleUpdateStatus(
-                              enr.id,
-                              e.target.value as 'active' | 'paused' | 'completed'
-                            )
-                          }
-                        >
-                          <option value="active">Đang học</option>
-                          <option value="paused">Bảo lưu</option>
-                          <option value="completed">Hoàn thành</option>
-                        </select>
+                                ? 'Bảo lưu'
+                                : 'Hoàn thành'}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

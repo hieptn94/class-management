@@ -1,7 +1,9 @@
 import { ipcMain } from 'electron'
-import { eq, and, sql } from 'drizzle-orm'
+import crypto from 'node:crypto'
+import { eq, and, sql, inArray } from 'drizzle-orm'
 import { getDb } from '../db'
 import {
+  accounts,
   attendances,
   sessionSchedules,
   classes,
@@ -11,8 +13,24 @@ import {
   semesters,
   students,
   semesterEnrollments,
-  profiles
+  profiles,
+  teacherClassAssignments
 } from '../db/schema'
+import { hashSecret, generateRecoveryCode } from '../utils/crypto'
+import { getCurrentActor } from './auth'
+import { authorizeAcademicMutation } from '../domain/policies'
+import { canActorViewClass, getTeacherAssignedFootprint } from '../domain/visibility'
+import { getTeacherAssignments } from '../repositories/scopedQueries'
+
+function generateReadablePassword(length = 10): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
+  const bytes = crypto.randomBytes(length)
+  let out = ''
+  for (let i = 0; i < length; i++) {
+    out += chars[bytes[i] % chars.length]
+  }
+  return out
+}
 
 export function registerAttendanceIpcHandlers(): void {
   const db = getDb()
@@ -73,6 +91,14 @@ export function registerAttendanceIpcHandlers(): void {
 
       if (!scheduleRecord) {
         return { success: false, error: 'Không tìm thấy thông tin buổi học.' }
+      }
+
+      const actor = getCurrentActor()
+      if (actor?.kind === 'teacher' && scheduleRecord.classId && scheduleRecord.semesterId) {
+        const assignments = getTeacherAssignments(db, actor.profileId)
+        if (!canActorViewClass(actor, scheduleRecord.classId, scheduleRecord.semesterId, assignments)) {
+          return { success: false, error: 'Bạn không được phân công giảng dạy lớp học này.' }
+        }
       }
 
       // Check if session start time has passed (to allow/disallow teacher change)
@@ -197,6 +223,27 @@ export function registerAttendanceIpcHandlers(): void {
       }
     ) => {
       try {
+        const actor = getCurrentActor()
+        if (!actor) return { success: false, error: 'Chưa đăng nhập.' }
+
+        if (actor.kind === 'teacher' && payload.scheduleId) {
+          const sched = db
+            .select({
+              type: sessionSchedules.type,
+              classId: sessionSchedules.classId,
+              semesterId: sessionSchedules.semesterId
+            })
+            .from(sessionSchedules)
+            .where(eq(sessionSchedules.id, payload.scheduleId))
+            .get()
+          if (!sched || sched.type !== 'teaching' || !sched.classId || !sched.semesterId) {
+            return { success: false, error: 'Chỉ có thể điểm danh cho ca giảng dạy theo lớp.' }
+          }
+          const assignments = getTeacherAssignments(db, actor.profileId)
+          if (!canActorViewClass(actor, sched.classId, sched.semesterId, assignments)) {
+            return { success: false, error: 'Bạn không được phân công giảng dạy lớp học này.' }
+          }
+        }
         const { scheduleId, sessionNotes, overallEvaluation, markCompleted = true, records } = payload
         if (!scheduleId || !records) {
           return { success: false, error: 'Dữ liệu điểm danh không hợp lệ.' }
@@ -327,6 +374,9 @@ export function registerAttendanceIpcHandlers(): void {
     'attendance:change-teacher',
     async (_event, payload: { scheduleId: string; newTeacherProfileId: string }) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'class')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const { scheduleId, newTeacherProfileId } = payload
         if (!scheduleId || !newTeacherProfileId) {
           return { success: false, error: 'Thông tin đổi giáo viên không hợp lệ.' }
@@ -390,27 +440,142 @@ export function registerAttendanceIpcHandlers(): void {
     }
   )
 
-  // 4. List all teachers / instructors for changing teacher
+  // 4. List all teachers / instructors
   ipcMain.handle('teachers:list', async () => {
     try {
+      const actor = getCurrentActor()
+      if (!actor) return { success: false, teachers: [], error: 'Chưa đăng nhập.' }
+
       const allProfiles = db
         .select({
           id: profiles.id,
+          accountId: profiles.accountId,
           fullName: profiles.fullName,
           phone: profiles.phone,
           email: profiles.email,
-          notes: profiles.notes
+          notes: profiles.notes,
+          role: accounts.role,
+          createdAt: profiles.createdAt
         })
         .from(profiles)
+        .innerJoin(accounts, eq(profiles.accountId, accounts.id))
         .orderBy(profiles.fullName)
         .all()
 
-      return { success: true, teachers: allProfiles }
+      const assignmentRows = db
+        .select({
+          teacherId: teacherClassAssignments.teacherId,
+          classId: teacherClassAssignments.classId
+        })
+        .from(teacherClassAssignments)
+        .all()
+
+      const countByTeacher = new Map<string, number>()
+      for (const r of assignmentRows) {
+        countByTeacher.set(r.teacherId, (countByTeacher.get(r.teacherId) || 0) + 1)
+      }
+
+      const teachers = allProfiles.map((p) => ({
+        ...p,
+        assignedClassCount: countByTeacher.get(p.id) || 0
+      }))
+
+      return { success: true, teachers }
     } catch (error) {
       console.error('Error fetching teachers:', error)
       return { success: false, teachers: [], error: (error as Error).message }
     }
   })
+
+  // 4b. Create a new teacher account (Admin-only) with generated password
+  ipcMain.handle(
+    'teachers:create',
+    async (
+      _event,
+      payload: {
+        fullName: string
+        phone: string
+        email?: string
+        notes?: string
+      }
+    ) => {
+      try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'teacher')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
+        const fullName = payload.fullName?.trim()
+        const phone = payload.phone?.trim()
+        if (!fullName) return { success: false, error: 'Họ và tên giáo viên không được để trống.' }
+        if (!phone) return { success: false, error: 'Số điện thoại (tên đăng nhập) không được để trống.' }
+
+        const existingAccount = db
+          .select()
+          .from(accounts)
+          .where(eq(accounts.username, phone))
+          .get()
+        if (existingAccount) {
+          return { success: false, error: `Số điện thoại "${phone}" đã được đăng ký tài khoản.` }
+        }
+
+        const generatedPassword = generateReadablePassword(10)
+        const recoveryCode = generateRecoveryCode()
+        const passwordHash = await hashSecret(generatedPassword)
+        const recoveryCodeHash = await hashSecret(recoveryCode)
+
+        const accountId = crypto.randomUUID()
+        const profileId = crypto.randomUUID()
+        const now = new Date().toISOString()
+
+        db.transaction((tx) => {
+          tx.insert(accounts)
+            .values({
+              id: accountId,
+              username: phone,
+              passwordHash,
+              recoveryCodeHash,
+              role: 'teacher',
+              isRoot: false,
+              createdAt: now,
+              updatedAt: now
+            })
+            .run()
+
+          tx.insert(profiles)
+            .values({
+              id: profileId,
+              accountId,
+              fullName,
+              phone,
+              email: payload.email?.trim() || null,
+              notes: payload.notes?.trim() || null,
+              createdAt: now,
+              updatedAt: now
+            })
+            .run()
+        })
+
+        return {
+          success: true,
+          teacher: {
+            id: profileId,
+            accountId,
+            fullName,
+            phone,
+            email: payload.email?.trim() || null,
+            notes: payload.notes?.trim() || null,
+            role: 'teacher' as const,
+            assignedClassCount: 0,
+            createdAt: now
+          },
+          generatedPassword,
+          recoveryCode
+        }
+      } catch (error) {
+        console.error('Error creating teacher:', error)
+        return { success: false, error: (error as Error).message }
+      }
+    }
+  )
 
   // 5. List scheduled sessions for a class
   ipcMain.handle(
@@ -485,10 +650,27 @@ export function registerAttendanceIpcHandlers(): void {
           .innerJoin(subjects, eq(sessionSchedules.subjectId, subjects.id))
           .innerJoin(semesters, eq(sessionSchedules.semesterId, semesters.id))
 
+        const actor = getCurrentActor()
+        const conditions: any[] = []
+
+        if (actor?.kind === 'teacher') {
+          const assignments = getTeacherAssignments(db, actor.profileId)
+          const footprint = getTeacherAssignedFootprint(actor.profileId, assignments)
+          const classIds = [...footprint.classIds]
+          if (classIds.length === 0) {
+            return { success: true, sessions: [] }
+          }
+          conditions.push(inArray(sessionSchedules.classId, classIds))
+        }
+
         if (payload.classId) {
-          query = query.where(eq(sessionSchedules.classId, payload.classId)) as any
+          conditions.push(eq(sessionSchedules.classId, payload.classId))
         } else if (payload.semesterId && payload.semesterId !== 'all') {
-          query = query.where(eq(sessionSchedules.semesterId, payload.semesterId)) as any
+          conditions.push(eq(sessionSchedules.semesterId, payload.semesterId))
+        }
+
+        if (conditions.length > 0) {
+          query = query.where(and(...conditions)) as any
         }
 
         const sessionList = query

@@ -14,12 +14,12 @@ interface NavItem {
 
 export const AppLayout: React.FC = () => {
   const [isCollapsed, setIsCollapsed] = useState(false)
-  const { user, signOut } = useAuth()
+  const { user, capabilities, signOut } = useAuth()
   const navigate = useNavigate()
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
 
-  const heroNavItems: NavItem[] = [
+  const allHeroNavItems: NavItem[] = [
     {
       id: 'calendar',
       label: 'Lịch học',
@@ -110,7 +110,45 @@ export const AppLayout: React.FC = () => {
     }
   ]
 
-  const secondaryNavItems: NavItem[] = [
+  const heroNavItems = allHeroNavItems
+    .filter((item) => {
+      if (item.id === 'students') return capabilities.canViewScopedStudents
+      return true
+    })
+    .map((item) => {
+      if (capabilities.isAssignmentScoped && item.id === 'classes') {
+        return {
+          ...item,
+          label: 'Học phần',
+          sublabel: 'Assigned Classes'
+        }
+      }
+      return item
+    })
+
+  const allSecondaryNavItems: NavItem[] = [
+    {
+      id: 'teachers',
+      label: 'Giáo viên',
+      sublabel: 'Teachers',
+      to: '/teachers',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          strokeWidth={1.5}
+          stroke="currentColor"
+          className="size-5"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+          />
+        </svg>
+      )
+    },
     {
       id: 'subjects',
       label: 'Học phần',
@@ -200,6 +238,14 @@ export const AppLayout: React.FC = () => {
       )
     }
   ]
+
+  const secondaryNavItems = allSecondaryNavItems.filter((item) => {
+    if (capabilities.isAssignmentScoped) return false
+    if (item.id === 'curricula') return capabilities.canViewCurricula
+    if (item.id === 'teachers') return capabilities.canManageAcademicEntities
+    if (item.id === 'attendance' || item.id === 'grades') return capabilities.canViewGradesAndAttendanceNav
+    return true
+  })
 
   const isItemActive = (to: string): boolean => {
     return currentPath === to || (to === '/calendar' && currentPath === '/')
@@ -632,38 +678,42 @@ export const AppLayout: React.FC = () => {
               </ComboBox>
             </div>
 
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg h-8 px-2.5 text-xs text-default-600 hover:text-foreground"
-              onPress={() => setShowCreateSemesterModal(true)}
-            >
-              + Tạo khóa mới
-            </Button>
+            {capabilities.canManageAcademicEntities && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-lg h-8 px-2.5 text-xs text-default-600 hover:text-foreground"
+                  onPress={() => setShowCreateSemesterModal(true)}
+                >
+                  + Tạo khóa mới
+                </Button>
 
-            <Button
-              size="sm"
-              variant="ghost"
-              className="rounded-lg h-8 px-2 text-xs text-default-600 hover:text-foreground"
-              onPress={() => setShowManageSemestersModal(true)}
-              title="Quản lý danh sách khóa học"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth={1.5}
-                stroke="currentColor"
-                className="size-4"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"
-                />
-              </svg>
-              <span>Quản lý</span>
-            </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="rounded-lg h-8 px-2 text-xs text-default-600 hover:text-foreground"
+                  onPress={() => setShowManageSemestersModal(true)}
+                  title="Quản lý danh sách khóa học"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    strokeWidth={1.5}
+                    stroke="currentColor"
+                    className="size-4"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"
+                    />
+                  </svg>
+                  <span>Quản lý</span>
+                </Button>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -679,50 +729,52 @@ export const AppLayout: React.FC = () => {
                         : 'Đã đóng'}
                 </span>
 
-                {selectedSemester.status !== 'completed' ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs px-2.5 rounded-full border-success-300 text-success-700 hover:bg-success-50 transition-colors"
-                    onPress={() => handleOpenCompleteModal(selectedSemester)}
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 20 20"
-                      fill="currentColor"
-                      className="size-3.5"
+                {capabilities.canManageAcademicEntities && (
+                  selectedSemester.status !== 'completed' ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs px-2.5 rounded-full border-success-300 text-success-700 hover:bg-success-50 transition-colors"
+                      onPress={() => handleOpenCompleteModal(selectedSemester)}
                     >
-                      <path
-                        fillRule="evenodd"
-                        d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
-                    Hoàn thành khóa
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs px-2.5 rounded-full border-default-300 text-default-600 hover:bg-default-100 transition-colors"
-                    onPress={() => handleReopenSemester(selectedSemester.id)}
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={1.5}
-                      stroke="currentColor"
-                      className="size-3.5"
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                        className="size-3.5"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                      Hoàn thành khóa
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs px-2.5 rounded-full border-default-300 text-default-600 hover:bg-default-100 transition-colors"
+                      onPress={() => handleReopenSemester(selectedSemester.id)}
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"
-                      />
-                    </svg>
-                    Kích hoạt lại
-                  </Button>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.5}
+                        stroke="currentColor"
+                        className="size-3.5"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"
+                        />
+                      </svg>
+                      Kích hoạt lại
+                    </Button>
+                  )
                 )}
               </>
             )}

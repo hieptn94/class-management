@@ -1,13 +1,19 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
+import type { Actor, Role } from '../../../main/domain/types'
+import { getActorCapabilities, type ActorCapabilities } from '../../../shared/capabilities'
 
 export interface User {
   id: string
+  profileId?: string
   phone: string
   fullName: string
+  role: Role
 }
 
 interface AuthContextType {
   user: User | null
+  actor: Actor | null
+  capabilities: ActorCapabilities
   isLoading: boolean
   hasRootAccount: boolean | null
   recoveryCode: string | null
@@ -114,10 +120,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null)
   }
 
+  const actor: Actor | null = useMemo(() => {
+    if (!user) return null
+    const profileId = user.profileId || user.id
+    if (user.role === 'admin') {
+      return {
+        kind: 'admin',
+        accountId: user.id,
+        profileId,
+        fullName: user.fullName
+      }
+    }
+    return {
+      kind: 'teacher',
+      accountId: user.id,
+      profileId,
+      fullName: user.fullName
+    }
+  }, [user])
+
+  const capabilities = useMemo(() => getActorCapabilities(actor), [actor])
+
   return (
     <AuthContext.Provider
       value={{
         user,
+        actor,
+        capabilities,
         isLoading,
         hasRootAccount,
         recoveryCode,

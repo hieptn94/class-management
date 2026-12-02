@@ -101,7 +101,7 @@ const api = {
   },
 
   enrollments: {
-    listBySemester: (payload?: { semesterId?: string }): Promise<{ success: boolean; enrollments: any[]; error?: string }> =>
+    listBySemester: (payload?: { semesterId?: string; classId?: string; search?: string }): Promise<{ success: boolean; enrollments: any[]; error?: string }> =>
       ipcRenderer.invoke('enrollments:list-by-semester', payload),
     enrollStudent: (payload: { studentId: string; semesterId: string; curriculumId?: string }): Promise<{ success: boolean; enrollment?: any; error?: string }> =>
       ipcRenderer.invoke('enrollments:enroll-student', payload),
@@ -114,6 +114,8 @@ const api = {
       ipcRenderer.invoke('classes:list', payload),
     create: (payload: any): Promise<{ success: boolean; class?: any; error?: string }> =>
       ipcRenderer.invoke('classes:create', payload),
+    assignTeacher: (payload: { classId: string; teacherId: string | null }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke('classes:assign-teacher', payload),
     delete: (payload: { id: string }): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke('classes:delete', payload)
   },
@@ -179,7 +181,19 @@ const api = {
 
   teachers: {
     list: (): Promise<{ success: boolean; teachers: any[]; error?: string }> =>
-      ipcRenderer.invoke('teachers:list')
+      ipcRenderer.invoke('teachers:list'),
+    create: (payload: {
+      fullName: string
+      phone: string
+      email?: string
+      notes?: string
+    }): Promise<{
+      success: boolean
+      teacher?: any
+      generatedPassword?: string
+      recoveryCode?: string
+      error?: string
+    }> => ipcRenderer.invoke('teachers:create', payload)
   },
 
   analytics: {

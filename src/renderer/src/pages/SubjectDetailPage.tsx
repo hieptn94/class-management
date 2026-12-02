@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from '@tanstack/react-router'
 import { Card, Button, TextField, Label, Input } from '@heroui/react'
 import { Subject, Lesson } from '../../../../preload'
+import { useAuth } from '../context/AuthContext'
 
 export const SubjectDetailPage: React.FC = () => {
+  const { capabilities } = useAuth()
   const params = useParams({ strict: false }) as Record<string, string | undefined>
   const navigate = useNavigate()
 
@@ -288,8 +290,9 @@ export const SubjectDetailPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Section: Create New Lesson Form */}
-      <Card className="rounded-3xl border border-default-200/80 bg-white p-6 shadow-xs flex flex-col gap-4">
+      {/* Section: Create New Lesson Form (Admin only) */}
+      {capabilities.canManageAcademicEntities && (
+        <Card className="rounded-3xl border border-default-200/80 bg-white p-6 shadow-xs flex flex-col gap-4">
         <div>
           <h3 className="font-bold text-base text-foreground">+ Thêm Bài Học Mới</h3>
           <p className="text-xs text-default-500 mt-0.5">
@@ -357,6 +360,7 @@ export const SubjectDetailPage: React.FC = () => {
           </div>
         </form>
       </Card>
+      )}
 
       {/* Section: List of Lessons */}
       <div className="flex flex-col gap-3">
@@ -406,25 +410,27 @@ export const SubjectDetailPage: React.FC = () => {
                     </h4>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteLesson(lesson.id, lesson.title)}
-                      className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
-                      title="Xóa bài học"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        strokeWidth={1.5}
-                        stroke="currentColor"
-                        className="size-4"
+                  {capabilities.canManageAcademicEntities && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLesson(lesson.id, lesson.title)}
+                        className="size-7 flex items-center justify-center rounded-lg text-default-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                        title="Xóa bài học"
                       >
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          strokeWidth={1.5}
+                          stroke="currentColor"
+                          className="size-4"
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {lesson.description && (

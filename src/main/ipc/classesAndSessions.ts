@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import crypto from 'node:crypto'
-import { eq, desc, asc, and, gte, lte, or, sql, isNull, ne } from 'drizzle-orm'
+import { eq, desc, asc, and, gte, lte, or, sql, isNull, ne, inArray } from 'drizzle-orm'
 import { getDb } from '../db'
 import {
   classes,
@@ -10,7 +10,8 @@ import {
   semesters,
   curricula,
   profiles,
-  attendances
+  attendances,
+  teacherClassAssignments
 } from '../db/schema'
 import {
   getActivityById,
@@ -20,6 +21,22 @@ import {
   PERIOD_MINUTES,
   NIGHT_START_TIME
 } from '../utils/workloadRules'
+import { getCurrentActor } from './auth'
+import {
+  authorizeAcademicMutation,
+  authorizeCreateSchedule,
+  authorizeDeleteSchedule,
+  authorizeUpdateSchedule
+} from '../domain/policies'
+import { canActorViewSubject, getTeacherAssignedFootprint } from '../domain/visibility'
+import { findTeacherScheduleConflicts } from '../domain/conflicts'
+import type { CustomActivitySchedule, TeachingSchedule } from '../domain/types'
+import {
+  getTeacherAssignments,
+  getTeacherSemesterSchedulesForConflict,
+  listScopedClasses,
+  rowToDomainSchedule
+} from '../repositories/scopedQueries'
 
 export function registerClassesAndSessionsIpcHandlers(): void {
   const db = getDb()
@@ -31,40 +48,8 @@ export function registerClassesAndSessionsIpcHandlers(): void {
     'classes:list',
     async (_event, payload?: { semesterId?: string }) => {
       try {
-        const query = db
-          .select({
-            id: classes.id,
-            semesterId: classes.semesterId,
-            curriculumId: classes.curriculumId,
-            subjectId: classes.subjectId,
-            code: classes.code,
-            name: classes.name,
-            room: classes.room,
-            color: classes.color,
-            scheduleRule: classes.scheduleRule,
-            status: classes.status,
-            createdAt: classes.createdAt,
-            updatedAt: classes.updatedAt,
-            subjectName: subjects.name,
-            subjectCode: subjects.code,
-            subjectPeriods: subjects.periods,
-            semesterName: semesters.name,
-            curriculumName: curricula.name,
-            curriculumCode: curricula.code
-          })
-          .from(classes)
-          .leftJoin(subjects, eq(classes.subjectId, subjects.id))
-          .leftJoin(semesters, eq(classes.semesterId, semesters.id))
-          .leftJoin(curricula, eq(classes.curriculumId, curricula.id))
-          .orderBy(desc(classes.createdAt))
-
-        let results
-        if (payload?.semesterId && payload.semesterId !== 'all') {
-          results = query.where(eq(classes.semesterId, payload.semesterId)).all()
-        } else {
-          results = query.all()
-        }
-
+        const actor = getCurrentActor()
+        const results = listScopedClasses(db, actor, payload?.semesterId)
         return { success: true, classes: results }
       } catch (error) {
         console.error('Lỗi khi lấy danh sách lớp học:', error)
@@ -81,6 +66,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         semesterId: string
         subjectId: string
         curriculumId?: string
+        teacherId?: string
         code: string
         name: string
         room?: string
@@ -90,6 +76,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'class')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         const code = payload.code?.trim().toUpperCase()
         const name = payload.name?.trim()
 
@@ -120,7 +109,20 @@ export function registerClassesAndSessionsIpcHandlers(): void {
           updatedAt: now
         }
 
-        db.insert(classes).values(newClass).run()
+        db.transaction((tx) => {
+          tx.insert(classes).values(newClass).run()
+          if (payload.teacherId) {
+            tx.insert(teacherClassAssignments)
+              .values({
+                id: crypto.randomUUID(),
+                teacherId: payload.teacherId,
+                classId: newClass.id,
+                semesterId: newClass.semesterId,
+                createdAt: now
+              })
+              .run()
+          }
+        })
         return { success: true, class: newClass }
       } catch (error) {
         console.error('Lỗi khi tạo lớp học:', error)
@@ -130,9 +132,53 @@ export function registerClassesAndSessionsIpcHandlers(): void {
   )
 
   ipcMain.handle(
+    'classes:assign-teacher',
+    async (_event, payload: { classId: string; teacherId: string | null }) => {
+      try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'class')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
+        const cls = db.select().from(classes).where(eq(classes.id, payload.classId)).get()
+        if (!cls) return { success: false, error: 'Lớp học không tồn tại.' }
+
+        db.transaction((tx) => {
+          tx.delete(teacherClassAssignments)
+            .where(
+              and(
+                eq(teacherClassAssignments.classId, cls.id),
+                eq(teacherClassAssignments.semesterId, cls.semesterId)
+              )
+            )
+            .run()
+
+          if (payload.teacherId) {
+            tx.insert(teacherClassAssignments)
+              .values({
+                id: crypto.randomUUID(),
+                teacherId: payload.teacherId,
+                classId: cls.id,
+                semesterId: cls.semesterId,
+                createdAt: new Date().toISOString()
+              })
+              .run()
+          }
+        })
+
+        return { success: true }
+      } catch (error) {
+        console.error('Lỗi khi phân công giáo viên:', error)
+        return { success: false, error: (error as Error).message }
+      }
+    }
+  )
+
+  ipcMain.handle(
     'classes:delete',
     async (_event, payload: { id: string }) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'class')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         if (!payload.id) return { success: false, error: 'Thiếu ID lớp học.' }
         db.delete(classes).where(eq(classes.id, payload.id)).run()
         return { success: true }
@@ -151,6 +197,14 @@ export function registerClassesAndSessionsIpcHandlers(): void {
     async (_event, payload: { subjectId: string }) => {
       try {
         if (!payload.subjectId) return { success: false, lessons: [], error: 'Thiếu ID môn học.' }
+        const actor = getCurrentActor()
+        if (!actor) return { success: false, lessons: [], error: 'Chưa đăng nhập.' }
+        if (actor.kind === 'teacher') {
+          const assignments = getTeacherAssignments(db, actor.profileId)
+          if (!canActorViewSubject(actor, payload.subjectId, assignments)) {
+            return { success: false, lessons: [], error: 'Bạn không có quyền xem bài học của học phần này.' }
+          }
+        }
 
         const allLessons = db
           .select()
@@ -181,6 +235,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       }
     ) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'lesson')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         if (!payload.subjectId) return { success: false, error: 'Thiếu ID môn học.' }
         const title = payload.title?.trim()
         if (!title) return { success: false, error: 'Tên bài học không được để trống.' }
@@ -228,6 +285,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
     'lessons:delete',
     async (_event, payload: { id: string }) => {
       try {
+        const auth = authorizeAcademicMutation(getCurrentActor(), 'lesson')
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
         if (!payload.id) return { success: false, error: 'Thiếu ID bài học.' }
         db.delete(lessons).where(eq(lessons.id, payload.id)).run()
         return { success: true }
@@ -352,21 +412,54 @@ export function registerClassesAndSessionsIpcHandlers(): void {
           .leftJoin(curricula, eq(sessionSchedules.curriculumId, curricula.id))
           .orderBy(sessionSchedules.date, sessionSchedules.startTime)
 
+        const actor = getCurrentActor()
+        if (!actor) {
+          return { success: true, schedules: [] }
+        }
+
         const conditions: any[] = []
+
+        if (actor.kind === 'teacher') {
+          const assignments = getTeacherAssignments(db, actor.profileId)
+          const footprint = getTeacherAssignedFootprint(actor.profileId, assignments)
+          const classIds = [...footprint.classIds]
+          const semesterIds = [...footprint.semesterIds]
+
+          if (semesterIds.length === 0) {
+            return { success: true, schedules: [] }
+          }
+
+          const customOwnCond = and(
+            ne(sessionSchedules.type, 'teaching'),
+            eq(sessionSchedules.teacherId, actor.profileId),
+            inArray(sessionSchedules.semesterId, semesterIds)
+          )
+
+          if (classIds.length > 0) {
+            conditions.push(
+              or(
+                and(
+                  eq(sessionSchedules.type, 'teaching'),
+                  inArray(sessionSchedules.classId, classIds),
+                  inArray(sessionSchedules.semesterId, semesterIds)
+                ),
+                customOwnCond
+              )
+            )
+          } else {
+            conditions.push(customOwnCond)
+          }
+        } else {
+          // Admin: standard teaching schedules (admin custom-activity inspection is out of scope)
+          conditions.push(eq(sessionSchedules.type, 'teaching'))
+        }
 
         if (payload?.type && payload.type !== 'all') {
           conditions.push(eq(sessionSchedules.type, payload.type as any))
         }
 
         if (payload?.semesterId && payload.semesterId !== 'all') {
-          // If a semester is filtered, include events matching this semester OR non-class events
-          conditions.push(
-            or(
-              eq(sessionSchedules.semesterId, payload.semesterId),
-              isNull(sessionSchedules.semesterId),
-              ne(sessionSchedules.type, 'teaching')
-            )
-          )
+          conditions.push(eq(sessionSchedules.semesterId, payload.semesterId))
         }
 
         if (payload?.classId) {
@@ -428,6 +521,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       }
     ) => {
       try {
+        const actor = getCurrentActor()
+        if (!actor) return { success: false, error: 'Chưa đăng nhập.' }
+
         if (!payload.date) return { success: false, error: 'Vui lòng chọn ngày thực hiện.' }
         if (!payload.startTime || !payload.endTime) {
           return { success: false, error: 'Vui lòng nhập khung giờ.' }
@@ -435,11 +531,11 @@ export function registerClassesAndSessionsIpcHandlers(): void {
 
         const isNonClass = payload.type && payload.type !== 'teaching'
 
-        // Determine Teacher
-        let teacherId = payload.teacherId || null
-        let teacherName = payload.teacherName || null
+        // Determine Teacher (teachers can only act for themselves)
+        let teacherId = actor.kind === 'teacher' ? actor.profileId : payload.teacherId || null
+        let teacherName = actor.kind === 'teacher' ? actor.fullName : payload.teacherName || null
 
-        if (teacherId) {
+        if (teacherId && actor.kind === 'admin') {
           const matchedProfile = db
             .select({ id: profiles.id, fullName: profiles.fullName })
             .from(profiles)
@@ -449,7 +545,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
             teacherId = matchedProfile.id
             teacherName = teacherName || matchedProfile.fullName
           }
-        } else {
+        } else if (!teacherId) {
           const defaultProfile =
             db.select().from(profiles).where(eq(profiles.fullName, 'Quản trị viên Hệ thống')).get() ||
             db.select().from(profiles).get()
@@ -467,21 +563,58 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         const scheduleId = crypto.randomUUID()
 
         if (isNonClass) {
-          // --- Non-class Event (Thi kết thúc học phần, Thi tốt nghiệp, Nhiệm vụ chuyên môn khác) ---
+          // --- Custom Activity / Non-class Event ---
           if (!payload.activityType) {
             return { success: false, error: 'Vui lòng chọn nội dung hoạt động/nhiệm vụ.' }
           }
 
-          const activity = getActivityById(payload.activityType)
-          if (!activity) {
-            return { success: false, error: 'Nội dung hoạt động không hợp lệ.' }
+          const resolvedTeacherId = teacherId || actor.profileId
+          const resolvedSemesterId = payload.semesterId || ''
+          const assignments = getTeacherAssignments(db, resolvedTeacherId)
+
+          const candidate: CustomActivitySchedule = {
+            kind: 'custom_activity',
+            id: scheduleId,
+            teacherId: resolvedTeacherId,
+            semesterId: resolvedSemesterId,
+            activityType: payload.activityType,
+            title: payload.title?.trim() || payload.activityType,
+            date: payload.date,
+            startTime: payload.startTime,
+            endTime: payload.endTime,
+            room: payload.room?.trim() || null,
+            classId: payload.classId || null,
+            subjectId: payload.subjectId || null,
+            status: payload.status || 'scheduled',
+            notes: payload.notes?.trim() || null
           }
 
+          const auth = authorizeCreateSchedule(actor, candidate, assignments)
+          if (!auth.allowed) {
+            return { success: false, error: auth.reason }
+          }
+
+          const existingInSemester = getTeacherSemesterSchedulesForConflict(
+            db,
+            resolvedTeacherId,
+            resolvedSemesterId,
+            payload.date
+          )
+          const conflictRes = findTeacherScheduleConflicts(candidate, existingInSemester, assignments)
+          if (conflictRes.hasConflict) {
+            const first = conflictRes.conflictingSchedules[0]
+            return {
+              success: false,
+              error: `Trùng lịch với "${first.kind === 'custom_activity' ? first.title : 'ca giảng dạy'}" (${first.startTime} - ${first.endTime}) ngày ${first.date}.`
+            }
+          }
+
+          const activity = getActivityById(payload.activityType)
           let quantity = Number(payload.quantity) || 1
           let rawHours = quantity
-          const coeff = activity.coefficient
+          const coeff = activity?.coefficient ?? 1.0
 
-          if (activity.unit === 'tiết') {
+          if (!activity || activity.unit === 'tiết') {
             if (!payload.quantity || Number(payload.quantity) <= 0) {
               quantity = Math.max(1, Math.round(durationMinutes / PERIOD_MINUTES))
             }
@@ -493,22 +626,22 @@ export function registerClassesAndSessionsIpcHandlers(): void {
               ? Number(payload.standardHours)
               : Math.round(rawHours * coeff * 100) / 100
 
-          const title = payload.title?.trim() || activity.label
-          const locationType = payload.locationType || activity.locationType || 'hall'
+          const title = payload.title?.trim() || activity?.label || payload.activityType
+          const locationType = payload.locationType || activity?.locationType || 'hall'
 
           const newSchedule = {
             id: scheduleId,
-            type: payload.type!,
+            type: payload.type || ('custom_activity' as const),
             title,
             activityType: payload.activityType,
             locationType,
             quantity,
             rawHours,
             standardHours,
-            classId: null,
+            classId: payload.classId || null,
             lessonId: null,
             sessionIndex: 1,
-            semesterId: payload.semesterId || null,
+            semesterId: resolvedSemesterId || null,
             subjectId: payload.subjectId || null,
             curriculumId: payload.curriculumId || null,
             date: payload.date,
@@ -517,7 +650,7 @@ export function registerClassesAndSessionsIpcHandlers(): void {
             room: payload.room?.trim() || null,
             notes: payload.notes?.trim() || null,
             status: payload.status || 'scheduled',
-            teacherId,
+            teacherId: resolvedTeacherId,
             teacherName,
             createdAt: now,
             updatedAt: now
@@ -539,6 +672,29 @@ export function registerClassesAndSessionsIpcHandlers(): void {
           const subjectId = payload.subjectId || parentClass.subjectId
           const curriculumId = payload.curriculumId || parentClass.curriculumId || null
           const sessionIndex = Math.max(1, Number(payload.sessionIndex) || 1)
+
+          const candidate: TeachingSchedule = {
+            kind: 'teaching',
+            id: scheduleId,
+            classId: payload.classId,
+            lessonId: payload.lessonId,
+            sessionIndex,
+            semesterId,
+            subjectId,
+            curriculumId,
+            teacherId: teacherId || '',
+            date: payload.date,
+            startTime: payload.startTime,
+            endTime: payload.endTime,
+            room: payload.room?.trim() || parentClass.room || null,
+            status: payload.status || 'scheduled',
+            notes: payload.notes?.trim() || null
+          }
+
+          const auth = authorizeCreateSchedule(actor, candidate, [])
+          if (!auth.allowed) {
+            return { success: false, error: auth.reason }
+          }
 
           const isNight = payload.startTime >= NIGHT_START_TIME
           const locType: LocationType =
@@ -602,6 +758,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         quantity?: number
         standardHours?: number
         rawHours?: number
+        semesterId?: string
+        classId?: string | null
+        subjectId?: string | null
         date?: string
         startTime?: string
         endTime?: string
@@ -611,6 +770,8 @@ export function registerClassesAndSessionsIpcHandlers(): void {
       }
     ) => {
       try {
+        const actor = getCurrentActor()
+        if (!actor) return { success: false, error: 'Chưa đăng nhập.' }
         if (!payload.id) return { success: false, error: 'Thiếu ID ca học.' }
 
         const existing = db
@@ -619,6 +780,62 @@ export function registerClassesAndSessionsIpcHandlers(): void {
           .where(eq(sessionSchedules.id, payload.id))
           .get()
         if (!existing) return { success: false, error: 'Ca học không tồn tại.' }
+
+        const domainExisting = rowToDomainSchedule(existing)
+        const assignmentOwnerId =
+          actor.kind === 'teacher' ? actor.profileId : existing.teacherId || ''
+        const assignments = assignmentOwnerId
+          ? getTeacherAssignments(db, assignmentOwnerId)
+          : []
+        const patchForAuth = {
+          title: payload.title,
+          activityType: payload.activityType,
+          semesterId: payload.semesterId,
+          classId: payload.classId,
+          subjectId: payload.subjectId,
+          date: payload.date,
+          startTime: payload.startTime,
+          endTime: payload.endTime,
+          room: payload.room,
+          notes: payload.notes,
+          status: payload.status
+        }
+        const auth = authorizeUpdateSchedule(actor, domainExisting, patchForAuth, assignments)
+        if (!auth.allowed) return { success: false, error: auth.reason }
+
+        const nextDate = payload.date ?? existing.date
+        const nextStart = payload.startTime ?? existing.startTime
+        const nextEnd = payload.endTime ?? existing.endTime
+        const nextSemesterId = payload.semesterId ?? existing.semesterId
+        const nextStatus = payload.status ?? existing.status
+
+        if (existing.type !== 'teaching' && nextStatus !== 'cancelled' && existing.teacherId && nextSemesterId) {
+          const existingInSemester = getTeacherSemesterSchedulesForConflict(
+            db,
+            existing.teacherId,
+            nextSemesterId,
+            nextDate
+          )
+          const conflictRes = findTeacherScheduleConflicts(
+            {
+              teacherId: existing.teacherId,
+              semesterId: nextSemesterId,
+              date: nextDate,
+              startTime: nextStart,
+              endTime: nextEnd
+            },
+            existingInSemester,
+            assignments,
+            payload.id
+          )
+          if (conflictRes.hasConflict) {
+            const first = conflictRes.conflictingSchedules[0]
+            return {
+              success: false,
+              error: `Trùng lịch với "${first.kind === 'custom_activity' ? first.title : 'ca giảng dạy'}" (${first.startTime} - ${first.endTime}) ngày ${first.date}.`
+            }
+          }
+        }
 
         const updates: any = {
           updatedAt: new Date().toISOString()
@@ -630,6 +847,9 @@ export function registerClassesAndSessionsIpcHandlers(): void {
         if (payload.quantity !== undefined) updates.quantity = payload.quantity
         if (payload.rawHours !== undefined) updates.rawHours = payload.rawHours
         if (payload.standardHours !== undefined) updates.standardHours = payload.standardHours
+        if (payload.semesterId !== undefined) updates.semesterId = payload.semesterId || null
+        if (payload.classId !== undefined) updates.classId = payload.classId || null
+        if (payload.subjectId !== undefined) updates.subjectId = payload.subjectId || null
         if (payload.date !== undefined) updates.date = payload.date
         if (payload.startTime !== undefined) updates.startTime = payload.startTime
         if (payload.endTime !== undefined) updates.endTime = payload.endTime
@@ -650,6 +870,8 @@ export function registerClassesAndSessionsIpcHandlers(): void {
     'schedules:delete',
     async (_event, payload: { id: string }) => {
       try {
+        const actor = getCurrentActor()
+        if (!actor) return { success: false, error: 'Chưa đăng nhập.' }
         if (!payload.id) return { success: false, error: 'Thiếu ID ca học.' }
 
         // Kiểm tra thông tin ca học hiện tại
@@ -661,6 +883,11 @@ export function registerClassesAndSessionsIpcHandlers(): void {
 
         if (!schedule) {
           return { success: false, error: 'Ca học không tồn tại.' }
+        }
+
+        const auth = authorizeDeleteSchedule(actor, rowToDomainSchedule(schedule))
+        if (!auth.allowed) {
+          return { success: false, error: auth.reason }
         }
 
         // 1. Không cho phép xóa ca học đã hoàn thành

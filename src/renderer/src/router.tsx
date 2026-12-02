@@ -23,6 +23,15 @@ import { GradesPage } from './pages/GradesPage'
 import { SubjectsPage } from './pages/SubjectsPage'
 import { SubjectDetailPage } from './pages/SubjectDetailPage'
 import { CurriculaPage } from './pages/CurriculaPage'
+import { TeachersPage } from './pages/TeachersPage'
+
+function AdminOnlyRoute({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const { capabilities } = useAuth()
+  if (!capabilities.canManageAcademicEntities) {
+    return <Navigate to="/calendar" />
+  }
+  return <>{children}</>
+}
 
 function RootComponent(): React.JSX.Element {
   const { isLoading } = useAuth()
@@ -147,13 +156,21 @@ const attendanceRoute = createRoute({
 const gradesRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/grades',
-  component: GradesPage
+  component: () => (
+    <AdminOnlyRoute>
+      <GradesPage />
+    </AdminOnlyRoute>
+  )
 })
 
 const subjectsRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/subjects',
-  component: SubjectsPage
+  component: () => (
+    <AdminOnlyRoute>
+      <SubjectsPage />
+    </AdminOnlyRoute>
+  )
 })
 
 const subjectDetailRoute = createRoute({
@@ -165,7 +182,21 @@ const subjectDetailRoute = createRoute({
 const curriculaRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/curricula',
-  component: CurriculaPage
+  component: () => (
+    <AdminOnlyRoute>
+      <CurriculaPage />
+    </AdminOnlyRoute>
+  )
+})
+
+const teachersRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/teachers',
+  component: () => (
+    <AdminOnlyRoute>
+      <TeachersPage />
+    </AdminOnlyRoute>
+  )
 })
 
 const routeTree = rootRoute.addChildren([
@@ -184,7 +215,8 @@ const routeTree = rootRoute.addChildren([
     gradesRoute,
     subjectsRoute,
     subjectDetailRoute,
-    curriculaRoute
+    curriculaRoute,
+    teachersRoute
   ])
 ])
 

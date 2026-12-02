@@ -64,6 +64,7 @@ export interface EnrolledStudent {
   semesterName: string
   curriculumId?: string | null
   curriculumName?: string | null
+  classNames?: string
   status: 'active' | 'paused' | 'completed'
   enrolledAt: string
 }
@@ -88,6 +89,8 @@ export interface ClassItem {
   semesterName?: string | null
   curriculumName?: string | null
   curriculumCode?: string | null
+  teacherId?: string | null
+  teacherName?: string | null
 }
 
 export interface LessonItem {
@@ -104,7 +107,7 @@ export interface LessonItem {
 
 export interface SessionScheduleItem {
   id: string
-  type?: 'teaching' | 'exam_module' | 'exam_graduation' | 'other_duty'
+  type?: 'teaching' | 'custom_activity' | 'exam_module' | 'exam_graduation' | 'other_duty'
   title?: string | null
   activityType?: string | null
   locationType?: 'hall' | 'field' | null
@@ -170,10 +173,14 @@ export interface AttendanceSummary {
 
 export interface TeacherProfile {
   id: string
+  accountId?: string
   fullName: string
   phone?: string | null
   email?: string | null
   notes?: string | null
+  role?: 'admin' | 'teacher'
+  assignedClassCount?: number
+  createdAt?: string
 }
 
 export interface IElectronAPI {
@@ -286,7 +293,7 @@ export interface IElectronAPI {
     delete: (payload: { id: string }) => Promise<{ success: boolean; error?: string }>
   }
   enrollments: {
-    listBySemester: (payload?: { semesterId?: string }) => Promise<{
+    listBySemester: (payload?: { semesterId?: string; classId?: string; search?: string }) => Promise<{
       success: boolean
       enrollments: EnrolledStudent[]
       error?: string
@@ -311,6 +318,7 @@ export interface IElectronAPI {
       semesterId: string
       subjectId: string
       curriculumId?: string
+      teacherId?: string
       code: string
       name: string
       room?: string
@@ -318,6 +326,7 @@ export interface IElectronAPI {
       scheduleRule?: string
       status?: 'active' | 'upcoming' | 'completed'
     }) => Promise<{ success: boolean; class?: ClassItem; error?: string }>
+    assignTeacher: (payload: { classId: string; teacherId: string | null }) => Promise<{ success: boolean; error?: string }>
     delete: (payload: { id: string }) => Promise<{ success: boolean; error?: string }>
   }
   lessons: {
@@ -349,8 +358,15 @@ export interface IElectronAPI {
       error?: string
     }>
     create: (payload: {
-      classId: string
-      lessonId: string
+      type?: 'teaching' | 'custom_activity' | 'exam_module' | 'exam_graduation' | 'other_duty'
+      title?: string
+      activityType?: string
+      locationType?: 'hall' | 'field'
+      quantity?: number
+      standardHours?: number
+      rawHours?: number
+      classId?: string
+      lessonId?: string
       sessionIndex?: number
       semesterId?: string
       subjectId?: string
@@ -366,6 +382,16 @@ export interface IElectronAPI {
     }) => Promise<{ success: boolean; schedule?: any; error?: string }>
     update: (payload: {
       id: string
+      type?: 'teaching' | 'custom_activity' | 'exam_module' | 'exam_graduation' | 'other_duty'
+      title?: string
+      activityType?: string
+      locationType?: 'hall' | 'field'
+      quantity?: number
+      standardHours?: number
+      rawHours?: number
+      semesterId?: string
+      classId?: string | null
+      subjectId?: string | null
       date?: string
       startTime?: string
       endTime?: string
@@ -407,6 +433,18 @@ export interface IElectronAPI {
   }
   teachers: {
     list: () => Promise<{ success: boolean; teachers: TeacherProfile[]; error?: string }>
+    create: (payload: {
+      fullName: string
+      phone: string
+      email?: string
+      notes?: string
+    }) => Promise<{
+      success: boolean
+      teacher?: TeacherProfile
+      generatedPassword?: string
+      recoveryCode?: string
+      error?: string
+    }>
   }
   analytics: {
     getTeachingWorkload: (filters?: {

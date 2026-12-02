@@ -4,11 +4,17 @@ import * as xlsx from 'xlsx'
 import { like, desc } from 'drizzle-orm'
 import { getDb } from '../db'
 import { students, Student } from '../db/schema'
+import { getCurrentActor } from './auth'
+import { authorizeAcademicMutation, authorizeStudentRosterRead } from '../domain/policies'
 
 export function registerStudentsIpcHandlers(): void {
   // Query all students with optional search
   ipcMain.handle('students:list', async (_event, payload?: { search?: string }) => {
     try {
+      const auth = authorizeStudentRosterRead(getCurrentActor())
+      if (!auth.allowed) {
+        return { success: false, students: [], error: auth.reason }
+      }
       const db = getDb()
       let query = db.select().from(students)
 
@@ -34,6 +40,10 @@ export function registerStudentsIpcHandlers(): void {
   // Create single student
   ipcMain.handle('students:create', async (_event, payload: { name: string }) => {
     try {
+      const auth = authorizeAcademicMutation(getCurrentActor(), 'student')
+      if (!auth.allowed) {
+        return { success: false, error: auth.reason }
+      }
       const name = payload.name?.trim()
       if (!name || name.length < 2) {
         return { success: false, error: 'Họ và tên học viên phải có ít nhất 2 ký tự.' }
@@ -58,6 +68,10 @@ export function registerStudentsIpcHandlers(): void {
   // Import students from CSV or Excel file
   ipcMain.handle('students:import-file', async () => {
     try {
+      const auth = authorizeAcademicMutation(getCurrentActor(), 'student')
+      if (!auth.allowed) {
+        return { success: false, error: auth.reason }
+      }
       const focusedWindow = BrowserWindow.getFocusedWindow()
       const result = await dialog.showOpenDialog(focusedWindow || undefined, {
         title: 'Chọn file danh sách học viên (Excel hoặc CSV)',
